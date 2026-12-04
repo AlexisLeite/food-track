@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { ActivityPanel } from './src/health/ActivityPanel';
 
 function getAppUrl(): URL | null {
   try {
@@ -110,6 +111,7 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.container}>
         <StatusBar style="light" />
+        <ActivityPanel />
         <MobileApp />
       </SafeAreaView>
     </SafeAreaProvider>

@@ -43,9 +43,28 @@ npx expo-doctor
 - Sesiones y almacenamiento administrados por la propia WebView; el login se hace en ella.
 - Permisos declarados para cámara/micrófono y textos de uso para iOS.
 
-No incluye el servidor, PostgreSQL, Python ni Codex CLI dentro del teléfono. Necesita
-conectividad al servidor y no agrega un modo offline nativo. No agrega rutas ni
-pantallas de navegación nativa: la navegación pertenece a la web existente.
+No incluye el servidor, PostgreSQL, Python ni Codex CLI dentro del teléfono. La WebView
+necesita conectividad al servidor y la navegación de Comida sigue en la web.
+
+## Probar la actividad
+
+Instalá un [build de desarrollo](../../docs/apps/empaquetado.md#perfiles-y-artefactos) en un
+teléfono y ejecutá `npm run start:dev-client`. En la app, abrí **Actividad** y elegí
+**Conectar actividad** para conceder lectura de pasos y calorías activas. En Android, si
+usás Google Fit, [conectalo a Health Connect](https://support.google.com/fit/answer/12830119).
+El build se puede instalar desde Android 8. Health Connect está disponible desde Android 9.
+
+Compará ambas métricas con Salud o Health Connect para el día local del teléfono.
+Probá también conceder un solo permiso y tocar **Actualizar** después de cambiar el
+acceso en el sistema. **Sin datos** indica que la métrica no está disponible para leer.
+Se consultan calorías activas, que son una métrica distinta de las calorías totales.
+La lectura es manual y local al teléfono. Expo Go permite abrir la WebView y la lectura
+de actividad requiere el build de desarrollo.
+
+Para compilar Android localmente en Windows, usá una ruta al Android SDK sin espacios.
+Si están definidas `ANDROID_HOME` y `ANDROID_SDK_ROOT`, ambas deben apuntar a esa ruta.
+Si Ninja falla por rutas de archivos de más de 260 caracteres, podés generar el build
+de desarrollo con EAS.
 
 ## Documentación
 
