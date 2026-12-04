@@ -713,7 +713,11 @@ document.addEventListener('click', async e => {
 });
 (async () => {
   try { const data = await api('/api/me'); user = data.user; currentDate = data.today; view = user.profile ? 'day' : 'settings'; if (user.profile) await loadDay(); else render(); }
-  catch (e) { render(); if (!e.message.includes('Iniciá sesión')) toast(e.message, true); }
+  catch (error) {
+    render();
+    // A missing or expired session is the normal path to the login screen.
+    if (error.status !== 401) toast(error.message, true);
+  }
 })();
 
 dialog.addEventListener('close', () => { if (!dialog.open) voice.cancel(); });
