@@ -2,6 +2,7 @@ import { showProcessing, hideProcessing } from './processing.js';
 const mic = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 10v2a6 6 0 0 0 12 0v-2M12 18v3M8 21h8"/></svg>';
 const stop = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>';
 const textIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>';
+const photoIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 9.5 3h5L16 5h4a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z"/><circle cx="12" cy="12" r="4"/></svg>';
 const sendIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m4 4 17 8-17 8 3-8zM7 12h14"/></svg>';
 export function createVoiceInput({ toast, onBusyChange }) {
   let context = null, session = null, generation = 0, sending = false;
@@ -16,7 +17,7 @@ export function createVoiceInput({ toast, onBusyChange }) {
     button.title = button.getAttribute('aria-label');
     button.classList.toggle('recording', mode === 'recording');
     button.disabled = mode === 'requesting' || mode === 'sending';
-    ctx.form.querySelector('[data-action=write-food]').disabled = mode !== 'idle';
+    ctx.form.querySelectorAll('[data-action=write-food], [data-action=upload-photo]').forEach(option => { option.disabled = mode !== 'idle'; });
     ctx.form.querySelector('[data-voice-status]').textContent = message || 'Tocá para grabar';
   }
   function release(recording) {
@@ -143,7 +144,7 @@ export function createVoiceInput({ toast, onBusyChange }) {
   function choose() { setMode(false); }
   function write() { setMode(true); }
   return {
-    button() { return `<div class="input-surface"><div class="input-options" data-input-options><div class="voice-control"><button type="button" class="composer-action" data-action="record-audio" aria-label="Grabar audio" title="Grabar audio">${mic}</button><p class="voice-status" data-voice-status role="status" aria-live="polite">Tocá para grabar</p></div><div class="voice-control"><button type="button" class="composer-action" data-action="write-food" aria-label="Tocá para escribir" title="Tocá para escribir">${textIcon}</button><p class="voice-status">Tocá para escribir</p></div></div><div class="text-editor" data-text-editor hidden inert aria-hidden="true"><div class="composer"><textarea data-meal-text maxlength="1500" aria-label="Descripción o corrección de la comida" placeholder="Describí la comida o lo que querés corregir…"></textarea><button type="submit" class="composer-action" aria-label="Enviar texto" title="Enviar texto">${sendIcon}</button></div><button type="button" class="text" data-action="input-options">Volver</button></div></div>`; },
+    button({ photo = false } = {}) { return `<div class="input-surface"><div class="input-options" data-input-options><div class="voice-control"><button type="button" class="composer-action" data-action="record-audio" aria-label="Grabar audio" title="Grabar audio">${mic}</button><p class="voice-status" data-voice-status role="status" aria-live="polite">Tocá para grabar</p></div><div class="voice-control"><button type="button" class="composer-action" data-action="write-food" aria-label="Tocá para escribir" title="Tocá para escribir">${textIcon}</button><p class="voice-status">Tocá para escribir</p></div>${photo ? `<div class="voice-control"><button type="button" class="composer-action" data-action="upload-photo" aria-label="Subir foto" title="Subir foto">${photoIcon}</button><p class="voice-status">Subir foto</p></div>` : ''}</div><div class="text-editor" data-text-editor hidden inert aria-hidden="true"><div class="composer"><textarea data-meal-text maxlength="1500" aria-label="Descripción o corrección de la comida" placeholder="Describí la comida o lo que querés corregir…"></textarea><button type="submit" class="composer-action" aria-label="Enviar texto" title="Enviar texto">${sendIcon}</button></div><button type="button" class="text" data-action="input-options">Volver</button></div></div>`; },
     bind(form, onTranscript, onAudio) { cancel(); context = { form, onTranscript, onAudio }; form.onsubmit = submitText; },
     record, cancel, write, choose
   };
