@@ -49,17 +49,21 @@ necesita conectividad al servidor y la navegación de Comida sigue en la web.
 ## Probar la actividad
 
 Instalá un [build de desarrollo](../../docs/apps/empaquetado.md#perfiles-y-artefactos) en un
-teléfono y ejecutá `npm run start:dev-client`. En la app, abrí **Actividad** y elegí
-**Conectar actividad** para conceder lectura de pasos y calorías activas. En Android, si
+teléfono y ejecutá `npm run start:dev-client` con la URL de una web que incluya la vista
+de conexiones. En Comida, abrí **Configuración → Conexiones** y elegí **Conectar**
+para autorizar la lectura de pasos y calorías activas. En Android, si
 usás Google Fit, [conectalo a Health Connect](https://support.google.com/fit/answer/12830119).
 El build se puede instalar desde Android 8. Health Connect está disponible desde Android 9.
 
-Compará ambas métricas con Salud o Health Connect para el día local del teléfono.
-Probá también conceder un solo permiso y tocar **Actualizar** después de cambiar el
-acceso en el sistema. **Sin datos** indica que la métrica no está disponible para leer.
+Compará ambas métricas en **Actividad de hoy**, junto al resumen diario, con Salud
+o Health Connect para el día local del teléfono. El panel aparece con cualquier
+perfil de gasto cuando la conexión está activa. Probá conceder un solo permiso,
+cerrar y volver a abrir Comida y tocar **Actualizar** tras cambiar el acceso en el
+sistema. **Sin datos** indica que la métrica no está disponible para leer.
 Se consultan calorías activas, que son una métrica distinta de las calorías totales.
-La lectura es manual y local al teléfono. Expo Go permite abrir la WebView y la lectura
-de actividad requiere el build de desarrollo.
+La conexión se guarda por cuenta en el teléfono. La app actualiza las métricas al
+abrirse, al volver al primer plano y al tocar **Actualizar**. En **Conexiones** podés
+desconectarla. La lectura de actividad requiere un build con los permisos de salud.
 
 Para compilar Android localmente en Windows, usá una ruta al Android SDK sin espacios.
 Si están definidas `ANDROID_HOME` y `ANDROID_SDK_ROOT`, ambas deben apuntar a esa ruta.

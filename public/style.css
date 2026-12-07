@@ -117,7 +117,70 @@ html.safari-dock-offset body.chat-keyboard-open #app-dock{bottom:0}
 
 .repeat-confirmation{padding:12px 0;text-align:center;font-size:14px}.repeat-confirmation p{margin:0 0 12px}.repeat-confirmation>div{display:flex;justify-content:center;gap:8px}
 
-.theme-setting{margin-bottom:28px}
+.settings-title {
+  margin: 0 0 16px;
+  font-size: 23px;
+  letter-spacing: -.5px;
+}
+.settings-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 18px;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  background: var(--subtle);
+}
+.settings-nav button {
+  min-height: 42px;
+  padding: 8px 4px;
+  border-color: transparent;
+  color: var(--secondary);
+  background: transparent;
+  font-size: 13px;
+}
+.settings-nav button:hover { background: var(--hover); }
+.settings-nav button[aria-pressed=true] {
+  border-color: var(--border);
+  color: var(--ink);
+  background: var(--surface);
+  font-weight: 600;
+}
+.settings-card, .activity-summary {
+  padding: 14px;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  background: var(--subtle);
+}
+.settings-card.stack { gap: 12px; }
+.settings-card h3 { margin: 0; font-size: 16px; }
+.settings-card h2, #activity-connection p { margin: 0; }
+.settings-card button { min-height: 44px; }
+.settings-view [hidden] { display: none; }
+.settings-view .usage-budget { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--divider); }
+.activity-connection-head, .activity-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.activity-connection-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.activity-connection-actions button { flex: 1 0 auto; }
+[data-action^="activity-"][aria-disabled=true] { opacity: .55; cursor: wait; }
+.activity-summary { margin: 14px 0 0; text-align: left; }
+.activity-summary h2 { margin: 0; font-size: 15px; }
+.activity-summary p { margin: 8px 0 0; }
+.activity-summary > small { margin-top: 6px; }
+.activity-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 8px 0 0;
+}
+.activity-metrics dt { color: var(--muted); font-size: 13px; }
+.activity-metrics dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.activity-metrics dd span { color: var(--muted); font-size: 13px; font-weight: 400; }
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .calorie-gradient-start{stop-color:var(--positive)}.calorie-gradient-end{stop-color:var(--negative)}
 

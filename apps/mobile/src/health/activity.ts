@@ -7,8 +7,6 @@ export type ActivityResult =
   | { status: 'access-needed' }
   | { status: 'ready'; steps: number | null; activeKcal: number | null; readAt: Date };
 
-export const activitySource = Platform.OS === 'ios' ? 'Salud' : 'Health Connect';
-
 const stepCount = 'HKQuantityTypeIdentifierStepCount';
 const activeEnergy = 'HKQuantityTypeIdentifierActiveEnergyBurned';
 const stepPermission = { accessType: 'read', recordType: 'Steps' } satisfies Permission;

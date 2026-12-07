@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
-import { ActivityPanel } from './src/health/ActivityPanel';
+import { useActivityBridge } from './src/health/useActivityBridge';
 
 function getAppUrl(): URL | null {
   try {
@@ -32,6 +32,7 @@ function MobileApp() {
   const currentUrl = useRef(appUrl?.href);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const activity = useActivityBridge(webView, appUrl?.origin);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -84,7 +85,12 @@ function MobileApp() {
       return false;
     }}
     onOpenWindow={({ nativeEvent }) => { void openExternal(nativeEvent.targetUrl); }}
-    onLoadStart={({ nativeEvent }) => { currentUrl.current = nativeEvent.url; }}
+    onLoadStart={({ nativeEvent }) => {
+      currentUrl.current = nativeEvent.url;
+      activity.loadStarted();
+    }}
+    onLoad={({ nativeEvent }) => activity.pageLoaded(nativeEvent.url)}
+    onMessage={activity.onMessage}
     onNavigationStateChange={state => { canGoBack.current = state.canGoBack; }}
     onError={() => setFailed(true)}
     onHttpError={({ nativeEvent }) => {
@@ -111,7 +117,6 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.container}>
         <StatusBar style="light" />
-        <ActivityPanel />
         <MobileApp />
       </SafeAreaView>
     </SafeAreaProvider>
