@@ -1,5 +1,13 @@
 const fmt = value => new Intl.NumberFormat('es-UY').format(value);
 let sequence = 0;
+
+export function calorieBudgetClass(total, target, maintenance) {
+  if (!Number.isFinite(total) || !Number.isFinite(target)) return '';
+  if (total <= target) return 'within-budget';
+  if (!Number.isFinite(maintenance)) return '';
+  return total > maintenance ? 'over-budget' : 'within-maintenance';
+}
+
 export function calorieProgressMarkup({ total, target, maintenance, unavailable = false }) {
   if (unavailable) return '<div class="calorie-progress unavailable" aria-hidden="true"><div class="calorie-track"></div></div>';
   const showMaintenance = total > target && Number.isFinite(maintenance) && maintenance > 0;

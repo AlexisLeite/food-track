@@ -9,13 +9,13 @@ function applyTheme(theme = 'dark') {
 }
 import { createOutbox, processFoodSubmission, submissionHash } from './outbox.js?v=20261117-private-errors-1';
 import { createAssistant } from './assistant.js?v=20261117-private-errors-1';
-import { calorieProgressMarkup } from './calorie-progress.js?v=20261106-theme-1';
+import { calorieBudgetClass, calorieProgressMarkup } from './calorie-progress.js?v=20261208-history-day-colors-1';
 import './dock-offset.js?v=20261023-safari-offset-16';
-import { bindDaySwipe } from './swipe.js?v=20261023-day-swipe-1';
+import { bindAppSwipe } from './swipe.js?v=20261208-profile-swipe-1';
 import { readApiResponse } from './api-response.js?v=20261117-private-errors-1';
 import { processingMarkup } from './processing.js';
 import { getMacroPlan, getGoalProjection, getCalorieLimits, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent, activityFactors, dailyActivityFactors, hasMacros, summarizeMeals } from './nutrition.js?v=20261106-expenditure-1';
-import { historyChart } from './history.js?v=20261122-workout-balance-1';
+import { historyChart } from './history.js?v=20261208-history-day-colors-1';
 import { createVoiceInput } from './voice.js?v=20261204-photo-option-1';
 import { createUserCache, isCancelledError } from './cache.js?v=20261020-week-allocation-1';
 const outbox = createOutbox({ notify: (message,error) => toast(message,error) });
@@ -35,14 +35,17 @@ function syncDock() {
   assistant.mount(chatSlot);
 }
 const dialog = document.querySelector('#meal-dialog');
+const profileDrawer = document.querySelector('#profile-drawer');
+const profileUsername = profileDrawer.querySelector('#profile-username');
 const notice = document.querySelector('#notice');
 const sectionCache = createUserCache();
 window.addEventListener('pagehide', () => sectionCache.persist());
 // Safari anterior a 15.4 no implementa el elemento dialog.
-if (typeof dialog.showModal !== 'function') {
-  Object.defineProperty(dialog, 'open', { get: () => dialog.hasAttribute('open') });
-  dialog.showModal = () => { dialog.setAttribute('open', ''); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); };
-  dialog.close = () => { dialog.removeAttribute('open'); dialog.dispatchEvent(new Event('close')); };
+for (const modal of [dialog, profileDrawer]) {
+  if (typeof modal.showModal === 'function') continue;
+  Object.defineProperty(modal, 'open', { get: () => modal.hasAttribute('open') });
+  modal.showModal = () => { modal.setAttribute('open', ''); modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); };
+  modal.close = () => { modal.removeAttribute('open'); modal.dispatchEvent(new Event('close')); };
 }
 
 let modalMotion = null, modalGeneration = 0;
@@ -154,9 +157,16 @@ function header(title = 'Comida') {
     settings: '<path d="M4 7h7M15 7h5M4 17h2M10 17h10"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
   };
   const sections = [['day', 'Comida'], ...(user.profile?.expenditureMode === 'workouts' ? [['workouts', 'Entrenamientos']] : []), ['history', 'Historia'], ['settings', 'Configuración'], ...(user.canChat ? [['chat', 'Asistente']] : []), ...(user.canViewStatistics ? [['statistics', 'Estadísticas']] : [])];
-  return `<header class="app-header"><h1 class="sr-only">${title}</h1><nav class="bottom-nav${user.canChat ? ' has-assistant' : ''}${user.profile?.expenditureMode === 'workouts' ? ' has-workouts' : ''}" aria-label="Secciones" data-sections="${sections.length}">${sections.map(([section, label]) => `<button type="button" class="bottom-nav-button" data-action="${section}" aria-label="${label}" title="${label}" ${view === section ? 'aria-current="page"' : ''} ${!user.profile && section !== 'settings' ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[section]}</svg></button>`).join('')}</nav></header>`;
+  return `<header class="app-header"><h1 class="sr-only">${title}</h1>
+    <button type="button" class="profile-trigger" data-action="open-profile" aria-label="Abrir perfil" aria-haspopup="dialog" aria-controls="profile-drawer" title="Perfil">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="8" r="3.5"/>
+        <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/>
+      </svg>
+    </button>
+    <nav class="bottom-nav${user.canChat ? ' has-assistant' : ''}${user.profile?.expenditureMode === 'workouts' ? ' has-workouts' : ''}" aria-label="Secciones" data-sections="${sections.length}">${sections.map(([section, label]) => `<button type="button" class="bottom-nav-button" data-action="${section}" aria-label="${label}" title="${label}" ${view === section ? 'aria-current="page"' : ''} ${!user.profile && section !== 'settings' ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[section]}</svg></button>`).join('')}</nav>
+  </header>`;
 }
-function footer() { return `<footer class="footer"><small>${esc(user.username)}</small><button class="text" data-action="logout">Salir</button></footer>`; }
 function snapshotPanel(selector = '.view-panel') {
   for (const animation of transitionAnimations) animation.cancel();
   transitionAnimations = [];
@@ -240,7 +250,7 @@ async function changeDay(date, force = false) {
 }
 
 function renderHistory() {
-  root.innerHTML = `${header('Historia')}<div class="view-panel"><section aria-label="Historia de consumo"><div class="history-controls"><div><label for="history-metric">Mostrar</label><select id="history-metric">${[['calories', 'Calorías'], ['protein', 'Proteínas'], ['fat', 'Grasas'], ['carbs', 'Carbohidratos']].map(([key, label]) => `<option value="${key}" ${historyMetric === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div><div><label for="history-range">Período</label><select id="history-range">${[7,30,90].map(n => `<option value="${n}" ${historyRange === n ? 'selected' : ''}>${n} días</option>`).join('')}</select></div><div class="history-end"><label for="history-end">Hasta</label><input type="date" id="history-end" value="${historyEnd}"></div></div>${historyData ? historyChart(historyData, historyMetric, { asOf: localDate() }) : historyError ? `<p class="error">${esc(historyError)}</p><button class="text" data-action="history">Reintentar</button>` : '<p class="empty history-loading" role="status">Cargando historia…</p>'}</section>${footer()}</div>`;
+  root.innerHTML = `${header('Historia')}<div class="view-panel"><section aria-label="Historia de consumo"><div class="history-controls"><div><label for="history-metric">Mostrar</label><select id="history-metric">${[['calories', 'Calorías'], ['protein', 'Proteínas'], ['fat', 'Grasas'], ['carbs', 'Carbohidratos']].map(([key, label]) => `<option value="${key}" ${historyMetric === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div><div><label for="history-range">Período</label><select id="history-range">${[7,30,90].map(n => `<option value="${n}" ${historyRange === n ? 'selected' : ''}>${n} días</option>`).join('')}</select></div><div class="history-end"><label for="history-end">Hasta</label><input type="date" id="history-end" value="${historyEnd}"></div></div>${historyData ? historyChart(historyData, historyMetric, { asOf: localDate() }) : historyError ? `<p class="error">${esc(historyError)}</p><button class="text" data-action="history">Reintentar</button>` : '<p class="empty history-loading" role="status">Cargando historia…</p>'}</section></div>`;
   syncDock();
   document.querySelector('#history-metric').onchange = e => { historyMetric = e.target.value; renderHistory(); };
   for (const id of ['history-range', 'history-end']) document.getElementById(id).onchange = async () => {
@@ -272,7 +282,7 @@ function renderStatistics() {
   const data = statistics?.userId === user.id && statistics.days === statisticsDays && (statistics.selectedUser || '') === statisticsUsername ? statistics : null;
   const percent = value => `${new Intl.NumberFormat('es-UY',{minimumFractionDigits:2,maximumFractionDigits:4}).format(value)} %`;
   const dateText = date => new Intl.DateTimeFormat('es-UY',{day:'numeric',month:'short'}).format(new Date(`${date}T12:00:00`));
-  root.innerHTML = `${header('Estadísticas')}<div class="view-panel statistics-view"><h2>${statisticsUsername ? `Consumo de ${esc(statisticsUsername)}` : 'Consumo semanal estimado'}</h2>${statisticsUsername ? '<button type="button" class="text" id="statistics-all">← Ver todos los usuarios</button>' : ''}<div class="history-controls"><div><label for="statistics-period">Período</label><select id="statistics-period">${[7,30,90].map(days => `<option value="${days}" ${statisticsDays === days ? 'selected' : ''}>Últimos ${days} días</option>`).join('')}</select></div></div>${data ? `<div class="calories"><div class="daily-counter"><strong>${percent(data.totals.weeklyPercent)}</strong></div><small>de una cuota semanal · últimos ${statisticsDays} días</small></div><h2>Los 10 usuarios que más consumen</h2><div class="statistics-ranking">${data.topUsers.length ? data.topUsers.map((u,index) => `<button type="button" class="statistics-user" data-statistics-user="${esc(u.username)}" aria-pressed="${u.username === statisticsUsername}" aria-label="Ver consumo por día de ${esc(u.username)}"><span>${index+1}. ${esc(u.username)}</span><strong>${percent(u.weeklyPercent)}</strong></button>`).join('') : '<p class="empty">Todavía no hay consumo registrado.</p>'}</div><h2>Consumo por día${statisticsUsername ? ` · ${esc(statisticsUsername)}` : ''}</h2><div class="statistics-table"><table><thead><tr><th scope="col">Día</th><th scope="col">Cuota semanal</th><th scope="col">Tokens</th></tr></thead><tbody>${data.daily.slice().reverse().map(day => `<tr><th scope="row">${dateText(day.date)}</th><td>${percent(day.weeklyPercent)}${day.unreported ? ' *' : ''}</td><td>${fmt(day.total)}</td></tr>`).join('')}</tbody></table></div>${data.totals.unreported ? `<p class="hint">* ${fmt(data.totals.unreported)} ejecuciones sin conteo informado. Sus tokens no se estiman ni se suman como cero.</p>` : ''}<p class="hint">Registro desde ${dateText(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Montevideo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(data.startedAt)))}. Días según la hora de Uruguay. El ranking usa el mismo período. Los porcentajes de cada día se suman.</p><p class="hint">Estimación de Foodtrack sobre una cuota de Pro US$200, ponderada por entrada, caché, salida, modelo y velocidad. No representa el saldo global de tu cuenta. En períodos mayores a 7 días puede superar el 100 %.</p>` : statisticsError ? `<p class="error">${esc(statisticsError)}</p><button class="text" data-action="statistics">Reintentar</button>` : '<p class="empty" role="status">Cargando estadísticas…</p>'}${footer()}</div>`;
+  root.innerHTML = `${header('Estadísticas')}<div class="view-panel statistics-view"><h2>${statisticsUsername ? `Consumo de ${esc(statisticsUsername)}` : 'Consumo semanal estimado'}</h2>${statisticsUsername ? '<button type="button" class="text" id="statistics-all">← Ver todos los usuarios</button>' : ''}<div class="history-controls"><div><label for="statistics-period">Período</label><select id="statistics-period">${[7,30,90].map(days => `<option value="${days}" ${statisticsDays === days ? 'selected' : ''}>Últimos ${days} días</option>`).join('')}</select></div></div>${data ? `<div class="calories"><div class="daily-counter"><strong>${percent(data.totals.weeklyPercent)}</strong></div><small>de una cuota semanal · últimos ${statisticsDays} días</small></div><h2>Los 10 usuarios que más consumen</h2><div class="statistics-ranking">${data.topUsers.length ? data.topUsers.map((u,index) => `<button type="button" class="statistics-user" data-statistics-user="${esc(u.username)}" aria-pressed="${u.username === statisticsUsername}" aria-label="Ver consumo por día de ${esc(u.username)}"><span>${index+1}. ${esc(u.username)}</span><strong>${percent(u.weeklyPercent)}</strong></button>`).join('') : '<p class="empty">Todavía no hay consumo registrado.</p>'}</div><h2>Consumo por día${statisticsUsername ? ` · ${esc(statisticsUsername)}` : ''}</h2><div class="statistics-table"><table><thead><tr><th scope="col">Día</th><th scope="col">Cuota semanal</th><th scope="col">Tokens</th></tr></thead><tbody>${data.daily.slice().reverse().map(day => `<tr><th scope="row">${dateText(day.date)}</th><td>${percent(day.weeklyPercent)}${day.unreported ? ' *' : ''}</td><td>${fmt(day.total)}</td></tr>`).join('')}</tbody></table></div>${data.totals.unreported ? `<p class="hint">* ${fmt(data.totals.unreported)} ejecuciones sin conteo informado. Sus tokens no se estiman ni se suman como cero.</p>` : ''}<p class="hint">Registro desde ${dateText(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Montevideo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(data.startedAt)))}. Días según la hora de Uruguay. El ranking usa el mismo período. Los porcentajes de cada día se suman.</p><p class="hint">Estimación de Foodtrack sobre una cuota de Pro US$200, ponderada por entrada, caché, salida, modelo y velocidad. No representa el saldo global de tu cuenta. En períodos mayores a 7 días puede superar el 100 %.</p>` : statisticsError ? `<p class="error">${esc(statisticsError)}</p><button class="text" data-action="statistics">Reintentar</button>` : '<p class="empty" role="status">Cargando estadísticas…</p>'}</div>`;
   syncDock();
   const selectStatisticsUser = async username => { statisticsUsername = username; statisticsError = ''; renderStatistics(); await loadStatistics(); };
   root.querySelectorAll('[data-statistics-user]').forEach(button => { button.onclick = () => selectStatisticsUser(button.dataset.statisticsUser); });
@@ -298,6 +308,8 @@ function renderAssistant() {
 }
 function renderAuth() {
   settingsSection = 'alimentacion';
+  if (profileDrawer.open) profileDrawer.close();
+  profileUsername.textContent = '';
   root.innerHTML = `<section class="auth"><h1>Comida</h1><form id="auth-form" class="stack"><h2>${authMode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2><div><label for="username">Usuario</label><input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.-]+" autocapitalize="none" spellcheck="false"></div><div><label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="${authMode === 'login' ? 'current-password' : 'new-password'}" required minlength="${authMode === 'register' ? 10 : 1}" maxlength="128">${authMode === 'register' ? '<small>Al menos 10 caracteres.</small>' : ''}</div><p class="error" id="auth-error" role="alert" hidden></p><button class="primary" type="submit">${authMode === 'login' ? 'Entrar' : 'Crear cuenta'}</button></form><div class="auth-switch"><button class="text" data-action="auth-switch">${authMode === 'login' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button></div></section>`;
   syncDock();
   const usernameInput = document.querySelector('#username');
@@ -388,7 +400,9 @@ function renderDay() {
   const profile = week && 'profile' in week ? week.profile : user.profile;
   const maintenance = profile ? profile.expenditure + (week?.exerciseAverageCalories ?? week?.exerciseCalories ?? 0) : null;
   const totals = summarizeMeals(meals), total = totals.calories, target = profile ? (week?.dailyCalories ?? profile.dailyCalories) : null;
-  root.innerHTML = `${header()}<div class="view-panel"><section class="daily-section" aria-label="Registro diario">${dateSelectorMarkup({ date: currentDate, today: localDate(), id: 'day-date' })}<div class="day-panel"><div class="calories" aria-live="polite"><div class="daily-counter ${loadingDay || dayError || target === null ? '' : total <= target ? 'within-budget' : total > maintenance ? 'over-budget' : ''}" aria-label="Calorías del día: consumidas / ${total > target && Number.isFinite(maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}"><strong>${loadingDay ? '…' : dayError ? '—' : fmt(total)}</strong>${total > target && Number.isFinite(maintenance) ? `<span class="maintenance"> / ${fmt(maintenance)}</span><span class="target exceeded-target"> / <s>${(target === null ? '—' : fmt(target))}</s></span>` : `<span class="target"> / ${(target === null ? '—' : fmt(target))}</span>`}<span class="calorie-unit"> kcal</span></div><div class="weekly-counter ${week ? week.total <= week.target ? 'within-budget' : Number.isFinite(week.maintenance) && week.total > week.maintenance ? 'over-budget' : '' : ''}" aria-label="Calorías de la semana: consumidas / ${week && week.total > week.target && Number.isFinite(week.maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}" title="Semana de domingo a sábado"><span>${week ? fmt(week.total) : '—'}</span>${week && week.total > week.target && Number.isFinite(week.maintenance) ? `<span class="weekly-maintenance"> / ${fmt(week.maintenance)}</span><span class="weekly-target exceeded-target"> / <s>${fmt(week.target)}</s></span>` : `<span class="weekly-target"> / ${week ? fmt(week.target) : '—'}</span>`} kcal<span class="sr-only"> · Semana de domingo a sábado</span></div>${calorieProgress(total, target, maintenance)}${week?.exerciseAverageCalories ? `<small>Entrenamientos · promedio de 7 días: +${fmt(week.exerciseAverageCalories)} kcal/día</small>` : ''}</div>${profile ? macroSummary(totals, { ...profile, dailyCalories: target, macroPlan: getMacroPlan({ ...profile, dailyCalories: target }) }) : '<p class="hint">No hay una configuración guardada para esta fecha.</p>'}<button class="primary wide capture" data-action="photo" ${uploading ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 5 9.5 3h5L16 5h4a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z"/><circle cx="12" cy="12" r="4"/></svg>${uploading ? 'Guardando foto…' : 'Tomar foto'}</button><button class="wide describe-button" data-action="describe" ${uploading ? 'disabled' : ''}>Describir comida</button><input type="file" id="photo-input" accept="${photoFormats}" capture="environment" hidden><div class="meals">${loadingDay ? '<p class="empty" role="status">Cargando…</p>' : dayError ? `<p class="error">${esc(dayError)}</p><button class="text" data-action="retry-day">Reintentar</button>` : meals.length ? meals.map(m => dailyRecordMarkup({ kind: 'meal', id: m.id, photoUrl: m.photoUrl, name: m.selected?.name || 'Elegir comida', details: [m.selected?.portion || 'Pendiente de confirmar', ...(m.selected ? [hasMacros(m.selected) ? macroText(m.selected) : 'Sin macros · reevaluar'] : [])], calories: m.selected?.calories })).join('') : '<p class="empty">Todavía no registraste comidas.</p>'}</div></div></section>${footer()}</div>`;
+  const dailyBudgetClass = loadingDay || dayError ? '' : calorieBudgetClass(total, target, maintenance);
+  const weeklyBudgetClass = calorieBudgetClass(week?.total, week?.target, week?.maintenance);
+  root.innerHTML = `${header()}<div class="view-panel"><section class="daily-section" aria-label="Registro diario">${dateSelectorMarkup({ date: currentDate, today: localDate(), id: 'day-date' })}<div class="day-panel"><div class="calories" aria-live="polite"><div class="daily-counter ${dailyBudgetClass}" aria-label="Calorías del día: consumidas / ${total > target && Number.isFinite(maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}"><strong>${loadingDay ? '…' : dayError ? '—' : fmt(total)}</strong>${total > target && Number.isFinite(maintenance) ? `<span class="maintenance"> / ${fmt(maintenance)}</span><span class="target exceeded-target"> / <s>${(target === null ? '—' : fmt(target))}</s></span>` : `<span class="target"> / ${(target === null ? '—' : fmt(target))}</span>`}<span class="calorie-unit"> kcal</span></div><div class="weekly-counter ${weeklyBudgetClass}" aria-label="Calorías de la semana: consumidas / ${week && week.total > week.target && Number.isFinite(week.maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}" title="Semana de domingo a sábado"><span>${week ? fmt(week.total) : '—'}</span>${week && week.total > week.target && Number.isFinite(week.maintenance) ? `<span class="weekly-maintenance"> / ${fmt(week.maintenance)}</span><span class="weekly-target exceeded-target"> / <s>${fmt(week.target)}</s></span>` : `<span class="weekly-target"> / ${week ? fmt(week.target) : '—'}</span>`} kcal<span class="sr-only"> · Semana de domingo a sábado</span></div>${calorieProgress(total, target, maintenance)}${week?.exerciseAverageCalories ? `<small>Entrenamientos · promedio de 7 días: +${fmt(week.exerciseAverageCalories)} kcal/día</small>` : ''}</div>${profile ? macroSummary(totals, { ...profile, dailyCalories: target, macroPlan: getMacroPlan({ ...profile, dailyCalories: target }) }) : '<p class="hint">No hay una configuración guardada para esta fecha.</p>'}<button class="primary wide capture" data-action="photo" ${uploading ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 5 9.5 3h5L16 5h4a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z"/><circle cx="12" cy="12" r="4"/></svg>${uploading ? 'Guardando foto…' : 'Tomar foto'}</button><button class="wide describe-button" data-action="describe" ${uploading ? 'disabled' : ''}>Describir comida</button><input type="file" id="photo-input" accept="${photoFormats}" capture="environment" hidden><div class="meals">${loadingDay ? '<p class="empty" role="status">Cargando…</p>' : dayError ? `<p class="error">${esc(dayError)}</p><button class="text" data-action="retry-day">Reintentar</button>` : meals.length ? meals.map(m => dailyRecordMarkup({ kind: 'meal', id: m.id, photoUrl: m.photoUrl, name: m.selected?.name || 'Elegir comida', details: [m.selected?.portion || 'Pendiente de confirmar', ...(m.selected ? [hasMacros(m.selected) ? macroText(m.selected) : 'Sin macros · reevaluar'] : [])], calories: m.selected?.calories })).join('') : '<p class="empty">Todavía no registraste comidas.</p>'}</div></div></section></div>`;
   syncDock();
   root.querySelector('.calories').insertAdjacentHTML('beforeend',
     '<div id="device-activity" class="activity-summary" aria-live="polite" hidden></div>');
@@ -408,7 +422,7 @@ function renderWorkouts() {
   const detailed = data?.profile?.expenditureMode === 'workouts';
   const entries = data?.workouts || [];
   const total = entries.reduce((sum, w) => sum + w.calories, 0);
-  root.innerHTML = `${header('Entrenamientos')}<div class="view-panel"><section class="daily-section" aria-label="Registro de entrenamientos">${dateSelectorMarkup({ date: workoutDate, today: localDate(), id: 'workout-date', max: localDate() })}<div class="day-panel"><div class="calories workout-total" aria-live="polite"><div class="daily-counter"><strong>${data ? `+${fmt(total)}` : workoutError ? '—' : '…'}</strong><span class="calorie-unit"> kcal</span></div><small>Gasto por entrenamientos</small></div>${data ? detailed ? '<button class="primary wide capture" data-action="describe-workout">Describir entrenamiento</button><p class="hint">Gasto adicional al mantenimiento base, sin contar el reposo.</p>' : '<p class="hint">Este día usa el perfil estimado. El nivel de actividad ya contempla los entrenamientos.</p><button class="wide" data-action="profile-settings">Configurar perfil de gasto</button>' : ''}<div class="meals">${!data ? workoutError ? `<p class="error">${esc(workoutError)}</p><button class="text" data-action="retry-workouts">Reintentar</button>` : '<p class="empty" role="status">Cargando…</p>' : entries.length ? entries.map(w => dailyRecordMarkup({ kind: 'workout', id: w.id, name: w.description, details: [w.confirmed ? w.estimate.activities.map(a => `${a.name}: ${fmt(a.minutes)} min`).join(' · ') : 'Pendiente de confirmar'], calories: w.confirmed ? w.calories : null })).join('') : '<p class="empty">Todavía no registraste entrenamientos.</p>'}</div></div></section>${footer()}</div>`;
+  root.innerHTML = `${header('Entrenamientos')}<div class="view-panel"><section class="daily-section" aria-label="Registro de entrenamientos">${dateSelectorMarkup({ date: workoutDate, today: localDate(), id: 'workout-date', max: localDate() })}<div class="day-panel"><div class="calories workout-total" aria-live="polite"><div class="daily-counter"><strong>${data ? `+${fmt(total)}` : workoutError ? '—' : '…'}</strong><span class="calorie-unit"> kcal</span></div><small>Gasto por entrenamientos</small></div>${data ? detailed ? '<button class="primary wide capture" data-action="describe-workout">Describir entrenamiento</button><p class="hint">Gasto adicional al mantenimiento base, sin contar el reposo.</p>' : '<p class="hint">Este día usa el perfil estimado. El nivel de actividad ya contempla los entrenamientos.</p><button class="wide" data-action="profile-settings">Configurar perfil de gasto</button>' : ''}<div class="meals">${!data ? workoutError ? `<p class="error">${esc(workoutError)}</p><button class="text" data-action="retry-workouts">Reintentar</button>` : '<p class="empty" role="status">Cargando…</p>' : entries.length ? entries.map(w => dailyRecordMarkup({ kind: 'workout', id: w.id, name: w.description, details: [w.confirmed ? w.estimate.activities.map(a => `${a.name}: ${fmt(a.minutes)} min`).join(' · ') : 'Pendiente de confirmar'], calories: w.confirmed ? w.calories : null })).join('') : '<p class="empty">Todavía no registraste entrenamientos.</p>'}</div></div></section></div>`;
   syncDock();
   document.querySelector('#workout-date').onchange = e => { changeWorkoutDay(e.target.value).catch(error => toast(error.message, true)); };
   root.querySelectorAll('[data-workout]').forEach(button => { button.onclick = () => openWorkout(entries.find(w => w.id === button.dataset.workout)); });
@@ -593,7 +607,7 @@ function profileSettingsMarkup(p) {
     </div>
     <div class="settings-card stack">
       <h3>Tu objetivo</h3>
-      <div class="grid">
+      <div class="grid goal-fields">
         ${numberField('targetWeight', 'Peso objetivo (kg)', 30, 350, '0.1')}
         <div class="field">
           <label for="targetDate">Para qué fecha</label>
@@ -637,7 +651,6 @@ function renderSettings() {
     <section id="settings-conexiones" data-settings-panel="conexiones" aria-label="Conexiones">
       <div id="activity-connection" class="settings-card stack" aria-live="polite"></div>
     </section>
-    ${footer()}
   </div>`;
   syncDock();
   selectSettingsSection(settingsSection);
@@ -836,6 +849,14 @@ function openMeal() {
 
 }
 function updateMeal(meal) { const i = meals.findIndex(m => m.id === meal.id); if (i >= 0) { if (week) week.total += (meal.selected?.calories || 0) - (meals[i].selected?.calories || 0); meals[i] = meal; } }
+function canOpenProfile() {
+  return !!user && !dialog.open && !profileDrawer.open;
+}
+function openProfile() {
+  if (!canOpenProfile()) return;
+  profileUsername.textContent = user.username;
+  profileDrawer.showModal();
+}
 document.addEventListener('click', async e => {
   const button = e.target.closest('button'); if (!button || button.disabled) return;
   try {
@@ -848,6 +869,8 @@ document.addEventListener('click', async e => {
       return;
     }
     switch (button.dataset.action) {
+      case 'open-profile': openProfile(); break;
+      case 'close-profile': profileDrawer.close(); break;
       case 'settings-section': selectSettingsSection(button.dataset.settingsSection); break;
       case 'profile-settings': settingsSection = 'alimentacion'; await switchView('settings'); break;
       case 'activity-connect': {
@@ -902,7 +925,22 @@ document.addEventListener('click', async e => {
       case 'write-food': voice.write(); break;
       case 'input-options': voice.choose(); break;
       case 'close': closeModal(); break;
-      case 'logout': await api('/api/logout', { method: 'POST' }); user = null; statistics = null; statisticsUsername = ''; statisticsError = ''; statisticsRequest++; workoutsData = null; workoutDate = localDate(); meals = []; week = null; loadedDate = null; dayRequest++; navigationRequest++; historyRequest++; historyData = null; closeModal(); render(); break;
+      case 'logout': {
+        button.disabled = true;
+        try {
+          await api('/api/logout', { method: 'POST' });
+          user = null;
+          statistics = null; statisticsUsername = ''; statisticsError = ''; statisticsRequest++;
+          workoutsData = null; workoutDate = localDate();
+          meals = []; week = null; loadedDate = null;
+          dayRequest++; navigationRequest++; historyRequest++; historyData = null;
+          closeModal();
+          render();
+        } finally {
+          button.disabled = false;
+        }
+        break;
+      }
       case 'delete-meal': {
         if (!confirm('¿Eliminar esta comida y su foto?')) return;
         button.disabled = true;
@@ -924,18 +962,26 @@ document.addEventListener('click', async e => {
 
 dialog.addEventListener('close', () => { if (!dialog.open) voice.cancel(); });
 
-let backdropPress = false;
-function outsideDialog(event) {
-  const rect = dialog.getBoundingClientRect();
-  return event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom);
+function dismissOnBackdrop(modal, dismiss) {
+  let backdropPress = false;
+  const outside = event => {
+    if (event.target !== modal) return false;
+    const rect = modal.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX > rect.right
+      || event.clientY < rect.top || event.clientY > rect.bottom;
+  };
+  modal.addEventListener('pointerdown', event => { backdropPress = outside(event); });
+  modal.addEventListener('click', event => {
+    if (backdropPress && outside(event)) dismiss();
+    backdropPress = false;
+  });
 }
-dialog.addEventListener('pointerdown', event => { backdropPress = outsideDialog(event); });
-dialog.addEventListener('click', event => {
-  if (backdropPress && outsideDialog(event)) closeModal();
-  backdropPress = false;
-});
+dismissOnBackdrop(dialog, closeModal);
+dismissOnBackdrop(profileDrawer, () => profileDrawer.close());
 
-bindDaySwipe(root, {
-  isEnabled: () => ['day', 'workouts'].includes(view) && !!user?.profile && !dialog.open,
-  onSwipe: direction => { changeSelectedDay(direction).catch(error => toast(error.message, true)); }
+bindAppSwipe(document.querySelector('#app-scroll'), {
+  canChangeDay: () => ['day', 'workouts'].includes(view) && !!user?.profile && !dialog.open && !profileDrawer.open,
+  onDaySwipe: direction => { changeSelectedDay(direction).catch(error => toast(error.message, true)); },
+  canOpenProfile,
+  onProfileSwipe: openProfile,
 });

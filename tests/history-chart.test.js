@@ -26,6 +26,34 @@ test('history without known expenditure does not invent a maintenance value', ()
   assert.doesNotMatch(historyChart(history,'calories'),/class="chart-maintenance"|legend-maintenance/);
 });
 
+test('daily calorie rows follow their own target and maintenance ranges', () => {
+  const samples = [
+    { consumed: 1500, maintenance: 2100, range: 'within-budget' },
+    { consumed: 1700, maintenance: 2100, range: 'within-maintenance' },
+    { consumed: 2100, maintenance: 2100, range: 'within-maintenance' },
+    { consumed: 2100, maintenance: 2000, range: 'over-budget' },
+    { consumed: 1700, maintenance: null, range: '' },
+    { consumed: null, maintenance: 2100, range: '' },
+  ];
+  const days = samples.map(({ consumed, maintenance }, index) => ({
+    date: `2026-12-0${index + 1}`,
+    actual: { calories: consumed, protein: 70 },
+    target: { calories: 1500, protein: 80 },
+    maintenance: maintenance === null ? null : { calories: maintenance },
+    meals: consumed === null ? 0 : 1,
+  }));
+  const history = { start: days[0].date, end: days.at(-1).date, days };
+  const chart = historyChart(history, 'calories');
+  const rows = chart.match(/<tr>[^]*?<\/tr>/g);
+  days.forEach(({ date }, index) => {
+    const row = rows.find(candidate => candidate.includes(`data-history-date="${date}"`));
+    assert.ok(row);
+    const range = row.match(/class="(within-budget|within-maintenance|over-budget)"/)?.[1] || '';
+    assert.equal(range, samples[index].range, date);
+  });
+  assert.doesNotMatch(historyChart(history, 'protein'), /within-budget|within-maintenance|over-budget/);
+});
+
 
 test('vertical scale fits visible values with padding and handles flat, zero and missing ranges',()=>{
  const range=chartRange([950,1700,2200,null,undefined,NaN,Infinity]);

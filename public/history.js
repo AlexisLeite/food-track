@@ -1,8 +1,14 @@
 import { smoothChartPath } from './chart-path.js?v=20261023-smooth-lines-1';
 import { rollingWeekProgress, rollingWeekWindow } from './week-progress.js?v=20261122-workout-balance-1';
+import { calorieBudgetClass } from './calorie-progress.js?v=20261208-history-day-colors-1';
 const fmt = value => new Intl.NumberFormat('es-UY', { maximumFractionDigits: 1 }).format(value);
 const shortDate = date => new Intl.DateTimeFormat('es-UY', { day: 'numeric', month: 'short' }).format(new Date(`${date}T12:00:00Z`));
 const labels = { calories: 'Calorías', protein: 'Proteínas', fat: 'Grasas', carbs: 'Carbohidratos' };
+const calorieRangeLabels = {
+  'within-budget': 'Dentro del objetivo',
+  'within-maintenance': 'Entre el objetivo y el mantenimiento',
+  'over-budget': 'Por encima del mantenimiento',
+};
 // Fill only chart coordinates, preserving the source records and missing-day metadata.
 export function interpolateMissingValues(values) {
   const result = values.map(value => Number.isFinite(value) ? value : null);
@@ -71,6 +77,13 @@ export function historyChart(history, metric, { asOf = new Intl.DateTimeFormat('
   }).join('')).join('');
   return `<figure class="history-chart"><figcaption>${labels[metric]} <span class="muted">(${unit})</span></figcaption><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${labels[metric]} consumidos, objetivo diario${showMaintenance ? ' y mantenimiento' : ''} del ${shortDate(history.start)} al ${shortDate(history.end)}"><title>Consumo y objetivo diario${showMaintenance ? ' y mantenimiento del peso' : ''}</title>${grid}${ticks}${showMaintenance ? `<path d="${line('maintenance')}" class="chart-maintenance"/>` : ''}<path d="${line('target')}" class="chart-target"/>${metric === 'calories' ? '' : `<path d="${line('actual')}" class="chart-actual"/>`}${points}${weeklyOverlay}</svg><div class="chart-legend">${metric === 'calories' ? '<span><i class="legend-week-progress"></i>Balance últimos 7 días</span>' : '<span><i class="legend-actual"></i>Consumido</span>'}<span><i class="legend-target"></i>Objetivo</span>${showMaintenance ? '<span><i class="legend-maintenance"></i>Mantenimiento</span>' : ''}</div></figure>${days.some(d => typeof d.actual[metric] === 'number') ? '' : '<p class="empty">Todavía no hay registros para este período.</p>'}<details class="history-data"><summary>Ver por día</summary><div class="history-table-wrap"><table><thead><tr><th>Día</th><th>Consumido</th><th>Objetivo</th><th>%</th></tr></thead><tbody>${days.slice().reverse().map(day => {
     const actual = day.actual[metric], target = day.target?.[metric];
-    return `<tr><td><button class="text" data-history-date="${day.date}" aria-label="Ver comida del ${day.date}">${shortDate(day.date)}</button></td><td>${typeof actual === 'number' ? `${fmt(actual)} ${unit}` : day.meals ? 'Sin macros' : 'Sin registro'}${day.pendingMeals ? `<small>${day.pendingMeals} sin confirmar</small>` : ''}</td><td>${typeof target === 'number' ? `${fmt(target)} ${unit}` : 'Sin objetivo'}</td><td>${typeof actual === 'number' && target > 0 ? fmt(actual / target * 100) + '%' : '—'}</td></tr>`;
+    const range = metric === 'calories' ? calorieBudgetClass(actual, target, day.maintenance?.calories) : '';
+    const consumed = typeof actual === 'number' ? `${fmt(actual)} ${unit}` : day.meals ? 'Sin macros' : 'Sin registro';
+    return `<tr>
+      <td><button type="button" class="text" data-history-date="${day.date}" aria-label="Ver comida del ${day.date}">${shortDate(day.date)}</button></td>
+      <td${range ? ` class="${range}"` : ''}>${consumed}${range ? `<span class="sr-only">, ${calorieRangeLabels[range]}</span>` : ''}${day.pendingMeals ? `<small>${day.pendingMeals} sin confirmar</small>` : ''}</td>
+      <td>${typeof target === 'number' ? `${fmt(target)} ${unit}` : 'Sin objetivo'}</td>
+      <td>${typeof actual === 'number' && target > 0 ? fmt(actual / target * 100) + '%' : '—'}</td>
+    </tr>`;
   }).join('')}</tbody></table></div></details>`;
 }

@@ -9,13 +9,23 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/comida-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/comida-180.png">
   <link rel="manifest" href="/comida.webmanifest">
-  <link rel="stylesheet" href="/style.css?v=20261207-activity-settings-1">
-  <script src="/app.js?v=20261207-activity-settings-1" type="module"></script>
+  <link rel="stylesheet" href="/style.css?v=20261208-profile-drawer-1">
+  <script src="/app.js?v=20261208-profile-swipe-1" type="module"></script>
 </head>
 <body>
   <div id="app-scroll"><main id="app" aria-busy="true"><p class="muted">Cargando…</p></main></div>
   <div id="app-dock" hidden></div>
   <p id="notice" popover="manual" role="status" aria-live="polite" hidden></p>
   <dialog id="meal-dialog" aria-labelledby="meal-title"></dialog>
+  <dialog id="profile-drawer" aria-labelledby="profile-title">
+    <div class="dialog-head">
+      <h2 id="profile-title">Perfil</h2>
+      <button type="button" class="modal-close" data-action="close-profile" aria-label="Cerrar perfil">×</button>
+    </div>
+    <div class="dialog-body profile-drawer-content">
+      <p id="profile-username"></p>
+      <button type="button" class="wide" data-action="logout">Salir</button>
+    </div>
+  </dialog>
 </body>
 </html>
