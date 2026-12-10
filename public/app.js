@@ -11,7 +11,7 @@ import { createOutbox, processFoodSubmission, submissionHash } from './outbox.js
 import { createAssistant } from './assistant.js?v=20261117-private-errors-1';
 import { calorieBudgetClass, calorieProgressMarkup } from './calorie-progress.js?v=20261208-history-day-colors-1';
 import './dock-offset.js?v=20261023-safari-offset-16';
-import { bindAppSwipe } from './swipe.js?v=20261208-profile-swipe-1';
+import { bindDaySwipe } from './swipe.js?v=20261210-system-account-1';
 import { readApiResponse } from './api-response.js?v=20261117-private-errors-1';
 import { processingMarkup } from './processing.js';
 import { getMacroPlan, getGoalProjection, getCalorieLimits, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent, activityFactors, dailyActivityFactors, hasMacros, summarizeMeals } from './nutrition.js?v=20261106-expenditure-1';
@@ -35,17 +35,14 @@ function syncDock() {
   assistant.mount(chatSlot);
 }
 const dialog = document.querySelector('#meal-dialog');
-const profileDrawer = document.querySelector('#profile-drawer');
-const profileUsername = profileDrawer.querySelector('#profile-username');
 const notice = document.querySelector('#notice');
 const sectionCache = createUserCache();
 window.addEventListener('pagehide', () => sectionCache.persist());
 // Safari anterior a 15.4 no implementa el elemento dialog.
-for (const modal of [dialog, profileDrawer]) {
-  if (typeof modal.showModal === 'function') continue;
-  Object.defineProperty(modal, 'open', { get: () => modal.hasAttribute('open') });
-  modal.showModal = () => { modal.setAttribute('open', ''); modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); };
-  modal.close = () => { modal.removeAttribute('open'); modal.dispatchEvent(new Event('close')); };
+if (typeof dialog.showModal !== 'function') {
+  Object.defineProperty(dialog, 'open', { get: () => dialog.hasAttribute('open') });
+  dialog.showModal = () => { dialog.setAttribute('open', ''); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); };
+  dialog.close = () => { dialog.removeAttribute('open'); dialog.dispatchEvent(new Event('close')); };
 }
 
 let modalMotion = null, modalGeneration = 0;
@@ -158,12 +155,6 @@ function header(title = 'Comida') {
   };
   const sections = [['day', 'Comida'], ...(user.profile?.expenditureMode === 'workouts' ? [['workouts', 'Entrenamientos']] : []), ['history', 'Historia'], ['settings', 'Configuración'], ...(user.canChat ? [['chat', 'Asistente']] : []), ...(user.canViewStatistics ? [['statistics', 'Estadísticas']] : [])];
   return `<header class="app-header"><h1 class="sr-only">${title}</h1>
-    <button type="button" class="profile-trigger" data-action="open-profile" aria-label="Abrir perfil" aria-haspopup="dialog" aria-controls="profile-drawer" title="Perfil">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-        <circle cx="12" cy="8" r="3.5"/>
-        <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/>
-      </svg>
-    </button>
     <nav class="bottom-nav${user.canChat ? ' has-assistant' : ''}${user.profile?.expenditureMode === 'workouts' ? ' has-workouts' : ''}" aria-label="Secciones" data-sections="${sections.length}">${sections.map(([section, label]) => `<button type="button" class="bottom-nav-button" data-action="${section}" aria-label="${label}" title="${label}" ${view === section ? 'aria-current="page"' : ''} ${!user.profile && section !== 'settings' ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[section]}</svg></button>`).join('')}</nav>
   </header>`;
 }
@@ -308,8 +299,6 @@ function renderAssistant() {
 }
 function renderAuth() {
   settingsSection = 'alimentacion';
-  if (profileDrawer.open) profileDrawer.close();
-  profileUsername.textContent = '';
   root.innerHTML = `<section class="auth"><h1>Comida</h1><form id="auth-form" class="stack"><h2>${authMode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2><div><label for="username">Usuario</label><input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.-]+" autocapitalize="none" spellcheck="false"></div><div><label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="${authMode === 'login' ? 'current-password' : 'new-password'}" required minlength="${authMode === 'register' ? 10 : 1}" maxlength="128">${authMode === 'register' ? '<small>Al menos 10 caracteres.</small>' : ''}</div><p class="error" id="auth-error" role="alert" hidden></p><button class="primary" type="submit">${authMode === 'login' ? 'Entrar' : 'Crear cuenta'}</button></form><div class="auth-switch"><button class="text" data-action="auth-switch">${authMode === 'login' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button></div></section>`;
   syncDock();
   const usernameInput = document.querySelector('#username');
@@ -647,6 +636,11 @@ function renderSettings() {
       <section id="usage-budget" class="settings-card usage-budget" aria-label="Presupuesto disponible" aria-live="polite">
         <h2>Presupuesto disponible</h2><p class="hint">Cargando…</p>
       </section>
+      <section class="settings-card stack settings-account" aria-labelledby="settings-account-title">
+        <h3 id="settings-account-title">Cuenta</h3>
+        <p>${esc(user.username)}</p>
+        <button type="button" class="wide" data-action="logout">Salir</button>
+      </section>
     </section>
     <section id="settings-conexiones" data-settings-panel="conexiones" aria-label="Conexiones">
       <div id="activity-connection" class="settings-card stack" aria-live="polite"></div>
@@ -849,14 +843,6 @@ function openMeal() {
 
 }
 function updateMeal(meal) { const i = meals.findIndex(m => m.id === meal.id); if (i >= 0) { if (week) week.total += (meal.selected?.calories || 0) - (meals[i].selected?.calories || 0); meals[i] = meal; } }
-function canOpenProfile() {
-  return !!user && !dialog.open && !profileDrawer.open;
-}
-function openProfile() {
-  if (!canOpenProfile()) return;
-  profileUsername.textContent = user.username;
-  profileDrawer.showModal();
-}
 document.addEventListener('click', async e => {
   const button = e.target.closest('button'); if (!button || button.disabled) return;
   try {
@@ -869,8 +855,6 @@ document.addEventListener('click', async e => {
       return;
     }
     switch (button.dataset.action) {
-      case 'open-profile': openProfile(); break;
-      case 'close-profile': profileDrawer.close(); break;
       case 'settings-section': selectSettingsSection(button.dataset.settingsSection); break;
       case 'profile-settings': settingsSection = 'alimentacion'; await switchView('settings'); break;
       case 'activity-connect': {
@@ -962,26 +946,20 @@ document.addEventListener('click', async e => {
 
 dialog.addEventListener('close', () => { if (!dialog.open) voice.cancel(); });
 
-function dismissOnBackdrop(modal, dismiss) {
-  let backdropPress = false;
-  const outside = event => {
-    if (event.target !== modal) return false;
-    const rect = modal.getBoundingClientRect();
-    return event.clientX < rect.left || event.clientX > rect.right
-      || event.clientY < rect.top || event.clientY > rect.bottom;
-  };
-  modal.addEventListener('pointerdown', event => { backdropPress = outside(event); });
-  modal.addEventListener('click', event => {
-    if (backdropPress && outside(event)) dismiss();
-    backdropPress = false;
-  });
+let backdropPress = false;
+function outsideDialog(event) {
+  if (event.target !== dialog) return false;
+  const rect = dialog.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right
+    || event.clientY < rect.top || event.clientY > rect.bottom;
 }
-dismissOnBackdrop(dialog, closeModal);
-dismissOnBackdrop(profileDrawer, () => profileDrawer.close());
+dialog.addEventListener('pointerdown', event => { backdropPress = outsideDialog(event); });
+dialog.addEventListener('click', event => {
+  if (backdropPress && outsideDialog(event)) closeModal();
+  backdropPress = false;
+});
 
-bindAppSwipe(document.querySelector('#app-scroll'), {
-  canChangeDay: () => ['day', 'workouts'].includes(view) && !!user?.profile && !dialog.open && !profileDrawer.open,
-  onDaySwipe: direction => { changeSelectedDay(direction).catch(error => toast(error.message, true)); },
-  canOpenProfile,
-  onProfileSwipe: openProfile,
+bindDaySwipe(root, {
+  isEnabled: () => ['day', 'workouts'].includes(view) && !!user?.profile && !dialog.open,
+  onSwipe: direction => { changeSelectedDay(direction).catch(error => toast(error.message, true)); },
 });

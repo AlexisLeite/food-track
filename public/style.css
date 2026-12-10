@@ -118,40 +118,6 @@ html.safari-dock-offset body.chat-keyboard-open #app-dock{bottom:0}
 
 .repeat-confirmation{padding:12px 0;text-align:center;font-size:14px}.repeat-confirmation p{margin:0 0 12px}.repeat-confirmation>div{display:flex;justify-content:center;gap:8px}
 
-.app-header { margin: 0 0 16px; flex-shrink: 0; }
-.profile-trigger {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--subtle);
-}
-.profile-trigger svg { width: 21px; height: 21px; }
-#profile-drawer {
-  inset: 0 auto 0 0;
-  width: min(320px, 85vw);
-  max-width: none;
-  height: 100%;
-  max-height: none;
-  margin: 0;
-  border-width: 0 1px 0 0;
-  border-radius: 0;
-  overscroll-behavior: contain;
-}
-.profile-drawer-content {
-  display: grid;
-  gap: 16px;
-  padding-top: 16px;
-}
-#profile-username { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
-@keyframes profile-drawer-in { from { transform: translateX(-100%); } }
-@media (prefers-reduced-motion: no-preference) {
-  #profile-drawer[open] { animation: profile-drawer-in 180ms ease-out; }
-  #profile-drawer[open]::backdrop { animation: backdrop-in 180ms ease-out; }
-}
-
 .settings-title {
   margin: 0 0 16px;
   font-size: 23px;
@@ -192,6 +158,8 @@ html.safari-dock-offset body.chat-keyboard-open #app-dock{bottom:0}
 .settings-card h3 { margin: 0; font-size: 16px; }
 .settings-card h2, #activity-connection p { margin: 0; }
 .settings-card button { min-height: 44px; }
+.settings-account { margin-top: 14px; }
+.settings-account p { margin: 0; overflow-wrap: anywhere; }
 .goal-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
 }
