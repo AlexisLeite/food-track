@@ -363,8 +363,9 @@ function renderActivity({ bridge, connected, loading, result }) {
 
   const connection = root.querySelector('#activity-connection');
   if (!connection) return;
+  root.querySelector('[data-settings-section="conexiones"]').hidden = !bridge;
   if (!bridge) {
-    replaceActivityContent(connection, '<h2>Actividad del teléfono</h2><p class="hint">Desde la app móvil podés conectar Salud de Apple en iPhone o Google Fit a través de Health Connect en Android.</p>');
+    if (settingsSection === 'conexiones') selectSettingsSection('alimentacion');
     return;
   }
   const label = bridge.provider === 'apple-health' ? 'Salud de Apple' : 'Health Connect';
@@ -530,12 +531,12 @@ let settingsSection = 'alimentacion';
 
 function selectSettingsSection(section) {
   if (!settingsSections.some(([id]) => id === section)) return;
-  settingsSection = section;
+  settingsSection = section === 'conexiones' && !mobileActivity.state().bridge ? 'alimentacion' : section;
   for (const button of root.querySelectorAll('.settings-nav button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.settingsSection === section));
+    button.setAttribute('aria-pressed', String(button.dataset.settingsSection === settingsSection));
   }
   for (const panel of root.querySelectorAll('[data-settings-panel]')) {
-    panel.hidden = panel.dataset.settingsPanel !== section;
+    panel.hidden = panel.dataset.settingsPanel !== settingsSection;
   }
   refreshUsageBudget();
 }
@@ -616,7 +617,7 @@ function renderSettings() {
     <h2 class="settings-title">Configuración</h2>
     <nav class="settings-nav" aria-label="Secciones de configuración">
       ${settingsSections.map(([id, label]) => `
-        <button type="button" data-action="settings-section" data-settings-section="${id}" aria-controls="settings-${id}">${label}</button>
+        <button type="button" data-action="settings-section" data-settings-section="${id}" aria-controls="settings-${id}"${id === 'conexiones' ? ' hidden' : ''}>${label}</button>
       `).join('')}
     </nav>
     <section id="settings-alimentacion" data-settings-panel="alimentacion" aria-label="Alimentación">
@@ -642,7 +643,7 @@ function renderSettings() {
         <button type="button" class="wide" data-action="logout">Salir</button>
       </section>
     </section>
-    <section id="settings-conexiones" data-settings-panel="conexiones" aria-label="Conexiones">
+    <section id="settings-conexiones" data-settings-panel="conexiones" aria-label="Conexiones" hidden>
       <div id="activity-connection" class="settings-card stack" aria-live="polite"></div>
     </section>
   </div>`;
