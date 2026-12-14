@@ -15,6 +15,7 @@ import { bindDaySwipe } from './swipe.js?v=20261210-system-account-1';
 import { readApiResponse } from './api-response.js?v=20261117-private-errors-1';
 import { processingMarkup } from './processing.js';
 import { getMacroPlan, getGoalProjection, getCalorieLimits, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent, activityFactors, dailyActivityFactors, hasMacros, summarizeMeals } from './nutrition.js?v=20261106-expenditure-1';
+import { mountBody } from './body.js?v=20261214-1';
 import { historyChart } from './history.js?v=20261208-history-day-colors-1';
 import { createVoiceInput } from './voice.js?v=20261204-photo-option-1';
 import { createUserCache, isCancelledError } from './cache.js?v=20261020-week-allocation-1';
@@ -240,9 +241,22 @@ async function changeDay(date, force = false) {
   } finally { if (request === navigationRequest) { pendingDate = null; root.setAttribute('aria-busy', 'false'); } }
 }
 
+let bodySelected = false;
 function renderHistory() {
-  root.innerHTML = `${header('Historia')}<div class="view-panel"><section aria-label="Historia de consumo"><div class="history-controls"><div><label for="history-metric">Mostrar</label><select id="history-metric">${[['calories', 'Calorías'], ['protein', 'Proteínas'], ['fat', 'Grasas'], ['carbs', 'Carbohidratos']].map(([key, label]) => `<option value="${key}" ${historyMetric === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div><div><label for="history-range">Período</label><select id="history-range">${[7,30,90].map(n => `<option value="${n}" ${historyRange === n ? 'selected' : ''}>${n} días</option>`).join('')}</select></div><div class="history-end"><label for="history-end">Hasta</label><input type="date" id="history-end" value="${historyEnd}"></div></div>${historyData ? historyChart(historyData, historyMetric, { asOf: localDate() }) : historyError ? `<p class="error">${esc(historyError)}</p><button class="text" data-action="history">Reintentar</button>` : '<p class="empty history-loading" role="status">Cargando historia…</p>'}</section></div>`;
+  const tabs = `<div class="body-tabs">
+    <button aria-pressed="${!bodySelected}">Consumo</button>
+    <button aria-pressed="${bodySelected}">Evolución corporal</button>
+  </div>`;
+  if (bodySelected) {
+    root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section id="body-history"></section></div>`;
+    root.querySelector('.body-tabs button').onclick = () => { bodySelected = false; renderHistory(); };
+    mountBody(root.querySelector('#body-history'), { api, toast });
+    syncDock();
+    return;
+  }
+  root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section aria-label="Historia de consumo"><div class="history-controls"><div><label for="history-metric">Mostrar</label><select id="history-metric">${[['calories', 'Calorías'], ['protein', 'Proteínas'], ['fat', 'Grasas'], ['carbs', 'Carbohidratos']].map(([key, label]) => `<option value="${key}" ${historyMetric === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div><div><label for="history-range">Período</label><select id="history-range">${[7,30,90].map(n => `<option value="${n}" ${historyRange === n ? 'selected' : ''}>${n} días</option>`).join('')}</select></div><div class="history-end"><label for="history-end">Hasta</label><input type="date" id="history-end" value="${historyEnd}"></div></div>${historyData ? historyChart(historyData, historyMetric, { asOf: localDate() }) : historyError ? `<p class="error">${esc(historyError)}</p><button class="text" data-action="history">Reintentar</button>` : '<p class="empty history-loading" role="status">Cargando historia…</p>'}</section></div>`;
   syncDock();
+  root.querySelector('.body-tabs button:last-child').onclick = () => { bodySelected = true; renderHistory(); };
   document.querySelector('#history-metric').onchange = e => { historyMetric = e.target.value; renderHistory(); };
   for (const id of ['history-range', 'history-end']) document.getElementById(id).onchange = async () => {
     const days = Number(document.querySelector('#history-range').value), end = document.querySelector('#history-end').value;
@@ -542,19 +556,21 @@ function selectSettingsSection(section) {
 }
 
 function profileSettingsMarkup(p) {
-  const numberField = (name, label, min, max, step = '1') => `
+  const numberField = (name, label, min, max, step = '1', required = true) => `
     <div class="field">
       <label for="${name}">${label}</label>
-      <input id="${name}" name="${name}" type="number" inputmode="${step === '1' ? 'numeric' : 'decimal'}" min="${min}" max="${max}" step="${step}" value="${p[name] ?? ''}" required>
+      <input id="${name}" name="${name}" type="number" inputmode="${step === '1' ? 'numeric' : 'decimal'}" min="${min}" max="${max}" step="${step}" value="${p[name] ?? ''}" ${required ? 'required' : ''}>
     </div>`;
 
   return `<form id="profile-form" class="stack">
     <div class="settings-card stack">
       <h3>Datos personales</h3>
+      <small class="hint">Los cambios de peso y cintura se guardan en Historia. Medí la cintura al borde superior del hueso de la cadera, con la cinta horizontal, al terminar de exhalar.</small>
       <div class="grid">
         ${numberField('height', 'Altura (cm)', 100, 250)}
         ${numberField('age', 'Edad', 18, 100)}
         ${numberField('weight', 'Peso actual (kg)', 30, 350, '0.1')}
+        ${numberField('waist', 'Cintura (cm, opcional)', 30, 300, '0.1', false)}
         <div class="field">
           <label for="gender">Género</label>
           <select id="gender" name="gender" required>
@@ -661,7 +677,19 @@ function renderSettings() {
     finally { select.disabled = false; }
   };
   const form = document.querySelector('#profile-form');
-  const profileInput = () => { const value = Object.fromEntries(new FormData(form)); for (const key of ['height', 'age', 'weight', 'targetWeight', 'maxDailyDeficitPercent']) value[key] = Number(value[key]); if (value.expenditureMode === 'workouts' && !value.activity) value.activity = 'sedentary'; return value; };
+  const recorded = new Set();
+  for (const field of ['weight', 'waist']) {
+    form.elements[field].addEventListener('input', () => recorded.add(field));
+  }
+  const profileInput = () => {
+    const value = Object.fromEntries(new FormData(form));
+    for (const key of ['height', 'age', 'weight', 'targetWeight', 'maxDailyDeficitPercent']) value[key] = Number(value[key]);
+    value.waist = value.waist ? Number(value.waist) : null;
+    value.recordWeight = recorded.has('weight');
+    value.recordWaist = recorded.has('waist');
+    if (value.expenditureMode === 'workouts' && !value.activity) value.activity = 'sedentary';
+    return value;
+  };
   const syncExpenditureFields = () => {
     const detailed = form.expenditureMode.value === 'workouts';
     document.querySelector('#daily-activity-field').hidden = !detailed;

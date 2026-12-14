@@ -1,3 +1,4 @@
+import { installBody } from './body.js';
 import { createPeriodicFood } from './periodic-food.js';
 import { insertMealCopy, mealSnapshot } from './meal-copy.js';
 import { createExtractionQueue } from './extraction-queue.js';
@@ -424,6 +425,7 @@ export async function createApplication({
       res.end();
     }
   });
+  installBody(app, db);
   app.put('/api/profile', async (req, res) => {
     let profile;
     try {
@@ -431,11 +433,19 @@ export async function createApplication({
     } catch (e) {
       throw fail(400, e.message);
     }
+    const waist = req.body.waist === undefined ? JSON.parse(req.user.profile)?.waist : req.body.waist;
+    if (waist != null) {
+      if (!Number.isFinite(waist) || waist < 30 || waist > 300) throw fail(400, 'Ingresá una cintura de 30 a 300 cm.');
+      profile.waist = waist;
+    }
     const encoded = JSON.stringify(profile);
+    const snapshot = { ...profile };
+    if (req.body.recordWeight === true) snapshot.recordWeight = true;
+    if (req.body.recordWaist === true) snapshot.recordWaist = true;
     let versionId;
     await transaction(db, async () => {
       await db.prepare('UPDATE users SET profile=? WHERE id=?').run(encoded, req.user.id);
-      versionId = await appendProfileVersion(db, req.user.id, encoded);
+      versionId = await appendProfileVersion(db, req.user.id, JSON.stringify(snapshot));
     });
     logExecution('profile_configuration_saved', {
       userId: req.user.id,

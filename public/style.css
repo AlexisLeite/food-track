@@ -203,3 +203,47 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .usage-budget{margin-top:32px;padding-top:24px;border-top:1px solid var(--divider)}.usage-budget h2{margin-bottom:12px}.usage-budget-caption{text-align:right;font-size:12px;color:var(--muted);margin:0 0 4px}.usage-budget dl{margin:0}.usage-budget-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:7px 0;font-size:14px}.usage-budget dd{margin:0;font-variant-numeric:tabular-nums}.usage-budget dd span{color:var(--muted)}.usage-budget dd.usage-exhausted{color:var(--negative)}.usage-budget-renewal{font-size:12px;color:var(--muted);margin:8px 0}.usage-budget small{display:block;font-size:12px}.usage-budget .usage-chat-budget{margin-top:18px;padding-top:12px;border-top:1px solid var(--divider)}
 
 button.statistics-user{width:100%;text-align:left;border:0;border-bottom:1px solid var(--divider);border-radius:0;background:transparent}button.statistics-user:hover,button.statistics-user[aria-pressed=true]{background:var(--subtle)}#statistics-all{margin-bottom:18px}
+
+.body-tabs, .body-tools, .body-plot figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.body-tabs {
+  padding: 4px;
+  background: var(--subtle);
+  border-radius: 10px;
+  margin-bottom: 22px;
+}
+.body-tabs button {
+  flex: 1 1 auto;
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+  padding: 8px 4px;
+  font-size: 14px;
+}
+.body-tabs [aria-pressed=true] {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--border);
+}
+.body-tools { margin-bottom: 24px; flex-wrap: wrap; }
+.body-tools select { width: auto; margin: 0; }
+.body-tools button { padding-inline: 12px; }
+.body-plot { --weight: #79baff; --fat: #ffb96e; }
+[data-theme=light] .body-plot { --weight: #1261a7; --fat: #a54c00; }
+.body-plot .body-weight { color: var(--weight); }
+.body-plot .body-fat { color: var(--fat); }
+.body-plot figcaption span { font-size: 13px; }
+.body-plot figcaption b { display: block; font-size: clamp(16px, 4.7vw, 21px); font-variant-numeric: tabular-nums; }
+.body-plot svg text { font-size: 13px; }
+.body-plot svg text[class] { fill: currentColor; }
+.body-plot polyline { stroke: currentColor; stroke-width: 2.7; fill: none; stroke-linejoin: round; }
+.body-plot .body-goal { stroke: var(--secondary); stroke-width: 2; stroke-dasharray: 5 5; }
+.body-plot circle { fill: currentColor; stroke: var(--surface); stroke-width: 1.5; cursor: pointer; }
+.body-plot .chosen { fill: var(--surface); stroke: currentColor; stroke-width: 3; r: 5px; }
+.body-detail, .body-list button { font-size: 14px; font-variant-numeric: tabular-nums; }
+.body-detail { padding: 10px; text-align: center; background: var(--subtle); border-radius: 8px; }
+.body-list button { display: block; width: 100%; border: 0; border-bottom: 1px solid var(--divider); text-align: left; padding-inline: 0; }
