@@ -15,7 +15,8 @@ import { bindDaySwipe } from './swipe.js?v=20261210-system-account-1';
 import { readApiResponse } from './api-response.js?v=20261117-private-errors-1';
 import { processingMarkup } from './processing.js';
 import { getMacroPlan, getGoalProjection, getCalorieLimits, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent, activityFactors, dailyActivityFactors, hasMacros, summarizeMeals } from './nutrition.js?v=20261106-expenditure-1';
-import { mountBody } from './body.js?v=20261214-1';
+import { historyControls } from './history-controls.js';
+import { mountBody } from './body.js?v=20261214-2';
 import { historyChart } from './history.js?v=20261208-history-day-colors-1';
 import { createVoiceInput } from './voice.js?v=20261204-photo-option-1';
 import { createUserCache, isCancelledError } from './cache.js?v=20261020-week-allocation-1';
@@ -167,6 +168,11 @@ function snapshotPanel(selector = '.view-panel') {
   const source = root.querySelector(selector);
   if (!source) return null;
   const snapshot = source.cloneNode(true);
+  snapshot.removeAttribute('id');
+  const selects = snapshot.querySelectorAll('select');
+  source.querySelectorAll('select').forEach((select, i) => {
+    selects[i].selectedIndex = select.selectedIndex;
+  });
   if (source.classList.contains('assistant-view')) snapshot.style.height = `${source.getBoundingClientRect().height}px`;
   snapshot.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
   snapshot.querySelectorAll('button,input,select,textarea').forEach(node => { node.disabled = true; node.tabIndex = -1; });
@@ -212,13 +218,13 @@ async function switchView(next, date = currentDate) {
     const [data] = await Promise.all([api(next === 'day' ? `/api/day?date=${date}` : `/api/history?days=${historyRange}&end=${historyEnd}`), motion]);
     if (request !== navigationRequest || user?.id !== identity || (next === 'history' && historyLoadRequest !== historyRequest)) return;
     if (next === 'day') { meals = data.meals; week = data.week || null; loadedDate = date; loadingDay = false; }
-    else { historyData = data; historyLoading = false; }
+    else { historyData = data; historyLoading = false; if (bodySelected) return; }
     render();
   } catch (error) {
     await motion;
     if (request !== navigationRequest || user?.id !== identity) return;
     if (next === 'day') { loadingDay = false; if (loadedDate !== date) dayError = error.message; }
-    else { historyLoading = false; historyError = error.message; }
+    else { historyLoading = false; historyError = error.message; if (bodySelected) return; }
     render(); toast(error.message, true);
   } finally { if (request === navigationRequest) root.setAttribute('aria-busy', 'false'); }
 }
@@ -242,21 +248,29 @@ async function changeDay(date, force = false) {
 }
 
 let bodySelected = false;
+function switchHistoryTab() {
+  const selector = '.history-panel';
+  const snapshot = snapshotPanel(selector);
+  bodySelected = !bodySelected;
+  renderHistory();
+  animatePanel(snapshot, bodySelected ? 1 : -1, selector);
+}
 function renderHistory() {
-  const tabs = `<div class="body-tabs">
+  const tabs = `<div class="section-tabs body-tabs">
     <button aria-pressed="${!bodySelected}">Consumo</button>
     <button aria-pressed="${bodySelected}">Evolución corporal</button>
   </div>`;
   if (bodySelected) {
-    root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section id="body-history"></section></div>`;
-    root.querySelector('.body-tabs button').onclick = () => { bodySelected = false; renderHistory(); };
+    root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section class="history-panel" id="body-history"></section></div>`;
+    root.querySelector('.body-tabs button').onclick = switchHistoryTab;
     mountBody(root.querySelector('#body-history'), { api, toast });
     syncDock();
     return;
   }
-  root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section aria-label="Historia de consumo"><div class="history-controls"><div><label for="history-metric">Mostrar</label><select id="history-metric">${[['calories', 'Calorías'], ['protein', 'Proteínas'], ['fat', 'Grasas'], ['carbs', 'Carbohidratos']].map(([key, label]) => `<option value="${key}" ${historyMetric === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div><div><label for="history-range">Período</label><select id="history-range">${[7,30,90].map(n => `<option value="${n}" ${historyRange === n ? 'selected' : ''}>${n} días</option>`).join('')}</select></div><div class="history-end"><label for="history-end">Hasta</label><input type="date" id="history-end" value="${historyEnd}"></div></div>${historyData ? historyChart(historyData, historyMetric, { asOf: localDate() }) : historyError ? `<p class="error">${esc(historyError)}</p><button class="text" data-action="history">Reintentar</button>` : '<p class="empty history-loading" role="status">Cargando historia…</p>'}</section></div>`;
+  const metrics = [['calories', 'Calorías'], ['protein', 'Proteínas'], ['fat', 'Grasas'], ['carbs', 'Carbohidratos']];
+  root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section class="history-panel" aria-label="Historia de consumo">${historyControls(metrics, historyMetric, historyRange, historyEnd)}${historyData ? historyChart(historyData, historyMetric, { asOf: localDate() }) : historyError ? `<p class="error">${esc(historyError)}</p><button class="text" data-action="history">Reintentar</button>` : '<p class="empty history-loading" role="status">Cargando historia…</p>'}</section></div>`;
   syncDock();
-  root.querySelector('.body-tabs button:last-child').onclick = () => { bodySelected = true; renderHistory(); };
+  root.querySelector('.body-tabs button:last-child').onclick = switchHistoryTab;
   document.querySelector('#history-metric').onchange = e => { historyMetric = e.target.value; renderHistory(); };
   for (const id of ['history-range', 'history-end']) document.getElementById(id).onchange = async () => {
     const days = Number(document.querySelector('#history-range').value), end = document.querySelector('#history-end').value;
@@ -265,8 +279,9 @@ function renderHistory() {
     try {
       const data = await api(`/api/history?days=${days}&end=${end}`);
       if (request !== historyRequest || view !== 'history' || user?.id !== identity) return;
-      historyData = data; historyRange = days; historyEnd = end; historyLoading = false; historyError = ''; renderHistory();
-    } catch (e) { if (view === 'history' && request === historyRequest) { renderHistory(); toast(e.message, true); } }
+      historyData = data; historyRange = days; historyEnd = end; historyLoading = false; historyError = '';
+      if (!bodySelected) renderHistory();
+    } catch (e) { if (view === 'history' && !bodySelected && request === historyRequest) { renderHistory(); toast(e.message, true); } }
   };
 }
 
@@ -543,14 +558,21 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const settingsSections = [['alimentacion', 'Alimentación'], ['sistema', 'Sistema'], ['conexiones', 'Conexiones']];
 let settingsSection = 'alimentacion';
 
-function selectSettingsSection(section) {
+function selectSettingsSection(section, animate = false) {
   if (!settingsSections.some(([id]) => id === section)) return;
+  const previous = settingsSection;
+  const selector = '[data-settings-panel]:not([hidden])';
+  const snapshot = animate && previous !== section ? snapshotPanel(selector) : null;
   settingsSection = section === 'conexiones' && !mobileActivity.state().bridge ? 'alimentacion' : section;
   for (const button of root.querySelectorAll('.settings-nav button')) {
     button.setAttribute('aria-pressed', String(button.dataset.settingsSection === settingsSection));
   }
   for (const panel of root.querySelectorAll('[data-settings-panel]')) {
     panel.hidden = panel.dataset.settingsPanel !== settingsSection;
+  }
+  if (snapshot) {
+    const index = key => settingsSections.findIndex(([id]) => id === key);
+    animatePanel(snapshot, index(settingsSection) > index(previous) ? 1 : -1, selector);
   }
   refreshUsageBudget();
 }
@@ -565,12 +587,12 @@ function profileSettingsMarkup(p) {
   return `<form id="profile-form" class="stack">
     <div class="settings-card stack">
       <h3>Datos personales</h3>
-      <small class="hint">Los cambios de peso y cintura se guardan en Historia. Medí la cintura al borde superior del hueso de la cadera, con la cinta horizontal, al terminar de exhalar.</small>
+      <small class="hint">La cintura es opcional. Medila al borde superior del hueso de la cadera, con la cinta horizontal, al terminar de exhalar.</small>
       <div class="grid">
         ${numberField('height', 'Altura (cm)', 100, 250)}
         ${numberField('age', 'Edad', 18, 100)}
         ${numberField('weight', 'Peso actual (kg)', 30, 350, '0.1')}
-        ${numberField('waist', 'Cintura (cm, opcional)', 30, 300, '0.1', false)}
+        ${numberField('waist', 'Cintura (cm)', 30, 300, '0.1', false)}
         <div class="field">
           <label for="gender">Género</label>
           <select id="gender" name="gender" required>
@@ -631,7 +653,7 @@ function profileSettingsMarkup(p) {
 function renderSettings() {
   root.innerHTML = `${header()}<div class="view-panel settings-view">
     <h2 class="settings-title">Configuración</h2>
-    <nav class="settings-nav" aria-label="Secciones de configuración">
+    <nav class="section-tabs settings-nav" aria-label="Secciones de configuración">
       ${settingsSections.map(([id, label]) => `
         <button type="button" data-action="settings-section" data-settings-section="${id}" aria-controls="settings-${id}"${id === 'conexiones' ? ' hidden' : ''}>${label}</button>
       `).join('')}
@@ -884,7 +906,7 @@ document.addEventListener('click', async e => {
       return;
     }
     switch (button.dataset.action) {
-      case 'settings-section': selectSettingsSection(button.dataset.settingsSection); break;
+      case 'settings-section': selectSettingsSection(button.dataset.settingsSection, true); break;
       case 'profile-settings': settingsSection = 'alimentacion'; await switchView('settings'); break;
       case 'activity-connect': {
         const { connected, result } = mobileActivity.state();

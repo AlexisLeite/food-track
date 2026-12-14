@@ -96,7 +96,7 @@ html.safari-dock-offset body{overflow:visible}html.safari-dock-offset #app-dock{
 .assistant-messages{flex:1;min-height:0;overflow:auto;padding:20px 16px;display:flex;flex-direction:column;gap:20px;overscroll-behavior:contain}
 .assistant-message{flex-shrink:0;min-width:0;font-size:15px;line-height:1.6;overflow-wrap:anywhere}.assistant-message--user{align-self:flex-end;max-width:92%;padding:10px 13px;background:var(--subtle);border-radius:12px}.assistant-message p{margin:0 0 7px}.assistant-message p:last-child{margin-bottom:0}.assistant-message a{color:inherit;text-decoration:underline;text-underline-offset:3px}.assistant-message strong{font-weight:600}
 .assistant-intro{margin:auto 0;font-size:16px}.assistant-intro p{margin:0 0 20px}.assistant-intro button{display:block;min-height:40px;margin-top:8px;padding:10px 12px;width:100%;text-align:left;font-size:14px;background:var(--surface);border:1px solid var(--divider);border-radius:8px;color:var(--ink)}.assistant-intro button:hover{border-color:var(--muted)}
-.assistant-composer{display:flex;align-items:flex-end;gap:8px;padding:12px;border-top:1px solid var(--divider);flex-shrink:0}.assistant-composer textarea{display:block;flex:1;min-width:0;min-height:44px;max-height:120px;resize:none;padding:11px 12px;font:16px/22px Arial,Helvetica,sans-serif;border:1px solid var(--border);border-radius:10px;background:var(--surface)}.assistant-composer textarea:disabled{background:var(--subtle)}.assistant-window .assistant-send{display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;flex:0 0 44px;padding:10px;border:0;border-radius:50%;background:var(--primary);color:var(--on-primary)}.assistant-send:disabled{opacity:.35}.assistant-status{margin:0;padding:8px 16px;font-size:12px;color:var(--muted)}.assistant-status::before{content:'';display:inline-block;width:7px;height:7px;margin-right:7px;border:1.5px solid var(--ink);border-radius:50%;animation:chat-pulse 1s ease-in-out infinite alternate}.assistant-error{margin:0;color:var(--negative);font-size:13px}.assistant-window :focus-visible,.assistant-nav-button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.assistant-composer{display:flex;align-items:flex-end;gap:8px;padding:12px;border-top:1px solid var(--divider);flex-shrink:0}.assistant-composer textarea{display:block;flex:1;min-width:0;min-height:44px;max-height:120px;resize:none;padding:11px 12px;font:16px/22px Arial,Helvetica,sans-serif;border:1px solid var(--border);border-radius:6px;background:var(--surface)}.assistant-composer textarea:disabled{background:var(--subtle)}.assistant-window .assistant-send{display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;flex:0 0 44px;padding:10px;border:0;border-radius:50%;background:var(--primary);color:var(--on-primary)}.assistant-send:disabled{opacity:.35}.assistant-status{margin:0;padding:8px 16px;font-size:12px;color:var(--muted)}.assistant-status::before{content:'';display:inline-block;width:7px;height:7px;margin-right:7px;border:1.5px solid var(--ink);border-radius:50%;animation:chat-pulse 1s ease-in-out infinite alternate}.assistant-error{margin:0;color:var(--negative);font-size:13px}.assistant-window :focus-visible,.assistant-nav-button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 @keyframes chat-pulse{to{opacity:.25}}@media(prefers-reduced-motion:reduce){.assistant-status::before{animation:none}}
 
 .bottom-nav.has-assistant{grid-template-columns:repeat(4,1fr)}
@@ -123,49 +123,26 @@ html.safari-dock-offset body.chat-keyboard-open #app-dock{bottom:0}
   font-size: 23px;
   letter-spacing: -.5px;
 }
-.settings-nav {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 4px;
-  padding: 4px;
-  margin-bottom: 18px;
-  border: 1px solid var(--divider);
-  border-radius: 10px;
-  background: var(--subtle);
-}
-.settings-nav button {
-  min-height: 42px;
-  padding: 8px 4px;
-  border-color: transparent;
-  color: var(--secondary);
-  background: transparent;
-  font-size: 13px;
-}
-.settings-nav button:hover { background: var(--hover); }
-.settings-nav button[aria-pressed=true] {
-  border-color: var(--border);
-  color: var(--ink);
-  background: var(--surface);
-  font-weight: 600;
-}
-.settings-card, .activity-summary {
+.activity-summary {
   padding: 14px;
   border: 1px solid var(--divider);
   border-radius: 12px;
   background: var(--subtle);
 }
-.settings-card.stack { gap: 12px; }
+.settings-card.stack, .settings-card .grid { gap: 14px; }
+.settings-card .grid, .history-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-card .field, .history-controls > div { min-width: 0; }
+.settings-card .grid { align-items: end; }
+.settings-card + .settings-card { border-top: 1px solid var(--divider); padding-top: 22px; }
+.settings-card select { text-overflow: ellipsis; }
+.settings-card input[type=date] { max-width: 200px; }
+.settings-card .goal-fields .field { grid-column: 1 / -1; max-width: 200px; }
+.settings-view form.stack { gap: 28px; }
 .settings-card h3 { margin: 0; font-size: 16px; }
 .settings-card h2, #activity-connection p { margin: 0; }
 .settings-card button { min-height: 44px; }
 .settings-account { margin-top: 14px; }
 .settings-account p { margin: 0; overflow-wrap: anywhere; }
-.goal-fields {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-}
-.goal-fields .field { min-width: 0; }
-.goal-fields input { display: block; max-width: 100%; }
 .settings-view [hidden] { display: none; }
 .settings-view .usage-budget { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--divider); }
 .activity-connection-head, .activity-summary-head {
@@ -204,19 +181,18 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 
 button.statistics-user{width:100%;text-align:left;border:0;border-bottom:1px solid var(--divider);border-radius:0;background:transparent}button.statistics-user:hover,button.statistics-user[aria-pressed=true]{background:var(--subtle)}#statistics-all{margin-bottom:18px}
 
-.body-tabs, .body-tools, .body-plot figcaption {
+.section-tabs {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.body-tabs {
   padding: 4px;
   background: var(--subtle);
   border-radius: 10px;
   margin-bottom: 22px;
 }
-.body-tabs button {
+.section-tabs button {
+  min-width: 0;
   flex: 1 1 auto;
   background: transparent;
   color: var(--muted);
@@ -224,26 +200,17 @@ button.statistics-user{width:100%;text-align:left;border:0;border-bottom:1px sol
   padding: 8px 4px;
   font-size: 14px;
 }
-.body-tabs [aria-pressed=true] {
+.section-tabs [aria-pressed=true] {
   background: var(--surface);
   color: var(--ink);
   border-color: var(--border);
 }
-.body-tools { margin-bottom: 24px; flex-wrap: wrap; }
-.body-tools select { width: auto; margin: 0; }
-.body-tools button { padding-inline: 12px; }
-.body-plot { --weight: #79baff; --fat: #ffb96e; }
-[data-theme=light] .body-plot { --weight: #1261a7; --fat: #a54c00; }
-.body-plot .body-weight { color: var(--weight); }
-.body-plot .body-fat { color: var(--fat); }
-.body-plot figcaption span { font-size: 13px; }
-.body-plot figcaption b { display: block; font-size: clamp(16px, 4.7vw, 21px); font-variant-numeric: tabular-nums; }
-.body-plot svg text { font-size: 13px; }
-.body-plot svg text[class] { fill: currentColor; }
-.body-plot polyline { stroke: currentColor; stroke-width: 2.7; fill: none; stroke-linejoin: round; }
-.body-plot .body-goal { stroke: var(--secondary); stroke-width: 2; stroke-dasharray: 5 5; }
-.body-plot circle { fill: currentColor; stroke: var(--surface); stroke-width: 1.5; cursor: pointer; }
-.body-plot .chosen { fill: var(--surface); stroke: currentColor; stroke-width: 3; r: 5px; }
-.body-detail, .body-list button { font-size: 14px; font-variant-numeric: tabular-nums; }
-.body-detail { padding: 10px; text-align: center; background: var(--subtle); border-radius: 8px; }
-.body-list button { display: block; width: 100%; border: 0; border-bottom: 1px solid var(--divider); text-align: left; padding-inline: 0; }
+.settings-nav button { font-size: clamp(12px, 3.5vw, 14px); }
+.body-plot .chart-fat { fill: none; stroke: var(--positive); stroke-width: 1.5; }
+.body-plot .chart-point-fat, .body-plot svg text.fat-axis { fill: var(--positive); }
+.chart-legend .legend-fat { border-color: var(--positive); }
+.body-plot circle { cursor: pointer; }
+.body-plot .chosen { r: 4px; stroke: var(--surface); stroke-width: 1px; }
+.body-detail { font-size: 13px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.body-actions { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 16px; }
+.body-actions button.text { font-size: 14px; white-space: nowrap; }
