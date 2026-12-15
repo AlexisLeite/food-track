@@ -26,6 +26,21 @@ export function interpolateMissingValues(values) {
   result.fill(result[previous], previous + 1);
   return result;
 }
+export function fillDailyCalories(values) {
+  const recorded = values.filter(Number.isFinite);
+  if (!recorded.length) return values;
+  const average = recorded.reduce((sum, value) => sum + value, 0) / recorded.length;
+  const filled = values.slice();
+  let previous = -1;
+  for (let next = 0; next < values.length; next++) {
+    if (!Number.isFinite(values[next])) continue;
+    const estimate = previous < 0 ? average : (values[previous] + values[next]) / 2;
+    filled.fill(estimate, previous + 1, next);
+    previous = next;
+  }
+  return filled.fill(average, previous + 1);
+}
+
 export function chartRange(values) {
   const finite = values.filter(Number.isFinite);
   if (!finite.length) return { min:0, max:1, ticks:[0,.2,.4,.6,.8,1] };
@@ -65,7 +80,10 @@ export function historyChart(history, metric, { asOf = new Intl.DateTimeFormat('
   })();
   const line = source => {
     const values = days.map(day => day[source]?.[metric]);
-    const plotted = source === 'actual' && metric !== 'calories' ? interpolateMissingValues(values) : values;
+    let plotted = values;
+    if (source === 'actual') {
+      plotted = metric === 'calories' ? fillDailyCalories(values) : interpolateMissingValues(values);
+    }
     return smoothChartPath(plotted.map((value,index) => Number.isFinite(value) ? {x:x(index),y:y(value)} : null));
   };
   const grid = verticalTicks.map(value => { return `<line x1="${left}" x2="${width-right}" y1="${y(value)}" y2="${y(value)}" class="chart-grid"/><text x="${left-8}" y="${y(value)+4}" text-anchor="end">${fmt(value)}</text>`; }).join('');

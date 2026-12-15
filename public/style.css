@@ -84,7 +84,7 @@ html.safari-dock-offset body{overflow:visible}html.safari-dock-offset #app-dock{
 .exceeded-target{opacity:.55;color:var(--negative)}.daily-counter .target.exceeded-target{color:var(--negative)}.daily-counter .maintenance{font-size:19px;letter-spacing:-.6px}@media(max-width:360px){.daily-counter .maintenance{font-size:16px}}
 
 
-.history-chart { --daily-line: #ffdc48; }
+.history-chart { --daily-line: rgb(255 220 72 / 50%); }
 [data-theme=light] .history-chart { --daily-line: #987000; }
 .chart-daily { fill: none; stroke: var(--daily-line); stroke-width: 1.25; stroke-opacity: .32; }
 .chart-point-daily { fill: var(--daily-line); fill-opacity: .45; }

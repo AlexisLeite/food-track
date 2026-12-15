@@ -108,3 +108,12 @@ test('nutrient chart bridges missing days without adding recorded points or chan
  assert.match(empty,/<path d="" class="chart-actual"/);
  assert.match(empty,/Todavía no hay registros/);
 });
+
+test('daily calorie line averages gaps without adding readings or replacing zeros', async () => {
+  const { fillDailyCalories } = await import('../public/history.js');
+  const values = [null, 1200, null, null, 1800, 0, null];
+  assert.deepEqual(fillDailyCalories(values), [1000, 1200, 1500, 1500, 1800, 0, 1000]);
+  assert.deepEqual(values, [null, 1200, null, null, 1800, 0, null]);
+  assert.deepEqual(fillDailyCalories([null, null]), [null, null]);
+  assert.deepEqual(fillDailyCalories([null, 1500, null]), [1500, 1500, 1500]);
+});
