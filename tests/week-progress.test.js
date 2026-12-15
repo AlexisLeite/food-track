@@ -58,10 +58,10 @@ test('missing days are excluded rather than counted as zero and pending meals ar
  assert.equal(points.has('2026-10-28'),false);
 });
 
-test('overlay covers at most 28 days and respects a selected historical end date',()=>{
+test('overlay covers the full range and respects a selected historical end date',()=>{
  const points=rollingWeekProgress(days,'2026-11-05',undefined,'2026-11-01');
- assert.equal(points.size,28);
- assert.equal(points.keys().next().value,'2026-10-05');
+ assert.equal(points.size,32);
+ assert.equal(points.keys().next().value,'2026-10-01');
  assert.equal([...points.keys()].at(-1),'2026-11-01');
  assert.equal(points.get('2026-11-01').provisional,false);
 });
@@ -82,18 +82,28 @@ test('clipped chart includes hidden six-day context and remains continuous acros
  assert.equal(stripped,original);
 });
 
-test('rolling chart interpolates missing edges and runs without extending past 28 days or today', () => {
+test('rolling chart interpolates missing edges and runs without extending past today', () => {
  const input=Array.from({length:45},(_,i)=>day(offset('2026-10-01',i),1800+i*10));
  for(const entry of input)if(['2026-10-14','2026-10-20','2026-10-21','2026-10-22','2026-11-09','2026-11-10'].includes(entry.date)){entry.actual.calories=null;entry.meals=0;}
  const snapshot=structuredClone(input);
  const chart=historyChart({start:input[0].date,end:input.at(-1).date,days:input},'calories',{asOf:'2026-11-10'});
  const path=chart.match(/<path d="([^"]*)" class="chart-week-progress"/)[1];
  assert.equal((path.match(/M/g)||[]).length,1);
- assert.equal((path.match(/C/g)||[]).length,27);
+ assert.equal((path.match(/C/g)||[]).length,40);
  const coordinates=[...path.matchAll(/([-\d.]+),([-\d.]+)/g)].map(match=>[Number(match[1]),Number(match[2])]);
  const x=date=>46+input.findIndex(day=>day.date===date)*360/(input.length-1);
- assert.ok(Math.abs(coordinates[0][0]-x('2026-10-14'))<.1);
+ assert.ok(Math.abs(coordinates[0][0]-x('2026-10-01'))<.1);
  assert.ok(Math.abs(coordinates.at(-1)[0]-x('2026-11-10'))<.1);
  assert.deepEqual(input,snapshot);
  assert.equal(rollingWeekProgress(input,'2026-11-10').has('2026-11-10'),false);
+});
+
+test('the red line spans all 90 days with six earlier days for the initial average', () => {
+  const start = '2026-08-01';
+  const end = offset(start, 89);
+  const balanceDays = Array.from({ length: 96 }, (_, i) => day(offset(start, i - 6), i < 6 ? 1700 : 2400));
+  const chart = historyChart({ start, end, days: balanceDays.slice(6), balanceDays }, 'calories', { asOf: end });
+  const path = chart.match(/<path d="([^"]*)" class="chart-week-progress"/)[1];
+  assert.equal(path.match(/C/g).length, 89);
+  assert.equal(rollingWeekProgress(balanceDays, end).get(start).value, 1800);
 });

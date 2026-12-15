@@ -117,3 +117,13 @@ test('daily calorie line averages gaps without adding readings or replacing zero
   assert.deepEqual(fillDailyCalories([null, null]), [null, null]);
   assert.deepEqual(fillDailyCalories([null, 1500, null]), [1500, 1500, 1500]);
 });
+
+test('calendar guides mark Sundays at 30 days and month starts at 90 across New Year', async () => {
+  const { calendarGuides } = await import('../public/calendar-guides.js');
+  const positions = days => [...calendarGuides('2026-12-14', days, i => i, 0, 100)
+    .matchAll(/x1="(\d+)"/g)].map(match => Number(match[1]));
+  assert.deepEqual(positions(30), [6, 13, 20, 27]);
+  assert.deepEqual(positions(90), [18, 49, 77]);
+  assert.deepEqual(positions(7), []);
+  assert.deepEqual(positions(0), []);
+});

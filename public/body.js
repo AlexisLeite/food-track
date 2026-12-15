@@ -1,3 +1,4 @@
+import { calendarGuides } from './calendar-guides.js';
 import { historyControls } from './history-controls.js';
 import { smoothChartPath } from './chart-path.js?v=20261023-smooth-lines-1';
 
@@ -22,8 +23,9 @@ function scale(values) {
   return { y, ticks: [-2,-1,0,1,2].map(i => middle + i * step) };
 }
 
-function chart(records, goals, start, end, metric) {
+function chart(records, goals, start, end, metric, period) {
   const x = time => 48 + (time - start) / (end - start) * 304;
+  const guides = calendarGuides(start, period, index => x(start + index * day), 29, 181);
   const segments = [];
   if (metric !== 'fat') goals.forEach((goal, i) => {
     const from = timestamp(goal.at);
@@ -64,7 +66,7 @@ function chart(records, goals, start, end, metric) {
       ${points.map(p => `<circle class="chart-point-${style}" data-index="${p.index}" cx="${p.x}" cy="${p.y}" r="2.5"/>`).join('')}`;
   }
   return `<svg viewBox="0 0 400 225" role="img" aria-label="Peso y objetivo en kilos, grasa estimada en porcentaje">
-    ${grid}${dates}${target}${series('weight',left)}${series('fat',right)}</svg>`;
+    ${grid}${guides}${dates}${target}${series('weight',left)}${series('fat',right)}</svg>`;
 }
 
 export function mountBody(container, { api, toast }) {
@@ -101,7 +103,7 @@ export function mountBody(container, { api, toast }) {
     container.innerHTML = `${historyControls(metrics, metric, period, until, true)}
       <figure class="history-chart body-plot">
         <figcaption>${title} <span class="muted">(${unit})</span></figcaption>
-        ${chart(records,history.goals,start,end,metric)}
+        ${chart(records,history.goals,start,end,metric,period)}
         <div class="chart-legend">
           ${showWeight ? `<span><i class="legend-actual"></i>Peso ${format(weight,' kg')}</span>
             <span><i class="legend-target"></i>Objetivo ${format(goal?.target,' kg')}</span>` : ''}
