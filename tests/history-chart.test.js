@@ -65,10 +65,14 @@ test('vertical scale fits visible values with padding and handles flat, zero and
  }
 });
 
-test('calorie scale excludes hidden daily spikes but includes the visible rolling balance',()=>{
+test('calorie scale includes daily spikes and the rolling balance',()=>{
  const days=Array.from({length:7},(_,i)=>({date:`2026-11-0${i+1}`,actual:{calories:i===6?10000:1800},target:{calories:1800},maintenance:{calories:2400},meals:1}));
  const chart=historyChart({start:days[0].date,end:days.at(-1).date,days},'calories',{asOf:'2026-11-07'});
- assert.doesNotMatch(chart,/>0<\/text>|>10.000<\/text>/);
+ assert.match(chart,/Consumo diario/);
+ const daily=chart.match(/<path d="([^"]+)" class="chart-daily"/)[1];
+ const dailyY=[...daily.matchAll(/[-\d.]+,([-\d.]+)/g)].map(m=>Number(m[1]));
+ assert.ok(dailyY.length && dailyY.every(y=>y>=18 && y<=204));
+ assert.ok(dailyY.at(-1)<dailyY[0]);
  const path=chart.match(/<path d="([^"]*)" class="chart-week-progress"/)[1];
  const ys=[...path.matchAll(/[-\d.]+,([-\d.]+)/g)].map(m=>Number(m[1]));
  assert.ok(ys.length>0 && ys.every(y=>y>=18&&y<=204));

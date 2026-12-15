@@ -17,7 +17,7 @@ import { processingMarkup } from './processing.js';
 import { getMacroPlan, getGoalProjection, getCalorieLimits, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent, activityFactors, dailyActivityFactors, hasMacros, summarizeMeals } from './nutrition.js?v=20261106-expenditure-1';
 import { historyControls } from './history-controls.js';
 import { mountBody } from './body.js?v=20261214-2';
-import { historyChart } from './history.js?v=20261208-history-day-colors-1';
+import { historyChart } from './history.js?v=20261214-daily-1';
 import { createVoiceInput } from './voice.js?v=20261204-photo-option-1';
 import { createUserCache, isCancelledError } from './cache.js?v=20261020-week-allocation-1';
 const outbox = createOutbox({ notify: (message,error) => toast(message,error) });

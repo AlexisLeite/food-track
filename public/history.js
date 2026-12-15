@@ -43,8 +43,7 @@ export function chartRange(values) {
 export function historyChart(history, metric, { asOf = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Montevideo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()), maintenance } = {}) {
   const days = history.days;
   const showMaintenance = metric === 'calories' && days.some(day => Number.isFinite(day.maintenance?.calories));
-  const sources = metric === 'calories' ? (showMaintenance ? ['maintenance','target'] : ['target']) : ['target','actual'];
-  const sourceLabels = { actual: 'Consumido', target: 'Objetivo', maintenance: 'Mantenimiento' };
+  const sources = showMaintenance ? ['maintenance','target','actual'] : ['target','actual'];
   const unit = metric === 'calories' ? 'kcal' : 'g';
   const width = 420, height = 240, left = 46, right = 14, top = 18, bottom = 36;
   const weekly = metric === 'calories' ? rollingWeekProgress(history.balanceDays || days, asOf, maintenance, history.end) : new Map();
@@ -66,16 +65,20 @@ export function historyChart(history, metric, { asOf = new Intl.DateTimeFormat('
   })();
   const line = source => {
     const values = days.map(day => day[source]?.[metric]);
-    const plotted = source === 'actual' ? interpolateMissingValues(values) : values;
+    const plotted = source === 'actual' && metric !== 'calories' ? interpolateMissingValues(values) : values;
     return smoothChartPath(plotted.map((value,index) => Number.isFinite(value) ? {x:x(index),y:y(value)} : null));
   };
   const grid = verticalTicks.map(value => { return `<line x1="${left}" x2="${width-right}" y1="${y(value)}" y2="${y(value)}" class="chart-grid"/><text x="${left-8}" y="${y(value)+4}" text-anchor="end">${fmt(value)}</text>`; }).join('');
   const ticks = [...new Set([0, Math.floor((days.length-1)/2), days.length-1])].map(i => `<text x="${x(i)}" y="${height-10}" text-anchor="${i === 0 ? 'start' : i === days.length-1 ? 'end' : 'middle'}">${shortDate(days[i].date)}</text>`).join('');
-  const points = metric === 'calories' ? '' : days.map((day, i) => ['actual'].map(source => {
-    const value = day[source]?.[metric]; if (typeof value !== 'number') return '';
-    return `<circle cx="${x(i)}" cy="${y(value)}" r="2" class="chart-point-${source}"><title>${shortDate(day.date)}: ${sourceLabels[source]} ${fmt(value)} ${unit}</title></circle>`;
-  }).join('')).join('');
-  return `<figure class="history-chart"><figcaption>${labels[metric]} <span class="muted">(${unit})</span></figcaption><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${labels[metric]} consumidos, objetivo diario${showMaintenance ? ' y mantenimiento' : ''} del ${shortDate(history.start)} al ${shortDate(history.end)}"><title>Consumo y objetivo diario${showMaintenance ? ' y mantenimiento del peso' : ''}</title>${grid}${ticks}${showMaintenance ? `<path d="${line('maintenance')}" class="chart-maintenance"/>` : ''}<path d="${line('target')}" class="chart-target"/>${metric === 'calories' ? '' : `<path d="${line('actual')}" class="chart-actual"/>`}${points}${weeklyOverlay}</svg><div class="chart-legend">${metric === 'calories' ? '<span><i class="legend-week-progress"></i>Balance últimos 7 días</span>' : '<span><i class="legend-actual"></i>Consumido</span>'}<span><i class="legend-target"></i>Objetivo</span>${showMaintenance ? '<span><i class="legend-maintenance"></i>Mantenimiento</span>' : ''}</div></figure>${days.some(d => typeof d.actual[metric] === 'number') ? '' : '<p class="empty">Todavía no hay registros para este período.</p>'}<details class="history-data"><summary>Ver por día</summary><div class="history-table-wrap"><table><thead><tr><th>Día</th><th>Consumido</th><th>Objetivo</th><th>%</th></tr></thead><tbody>${days.slice().reverse().map(day => {
+  const daily = metric === 'calories';
+  const series = daily ? 'daily' : 'actual';
+  const points = days.map((day, i) => {
+    const value = day.actual[metric];
+    if (!Number.isFinite(value)) return '';
+    return `<circle cx="${x(i)}" cy="${y(value)}" r="${daily ? 1.6 : 2}" class="chart-point-${series}"><title>${shortDate(day.date)}: Consumido ${fmt(value)} ${unit}</title></circle>`;
+  }).join('');
+  const consumption = `<path d="${line('actual')}" class="chart-${series}"/>${points}`;
+  return `<figure class="history-chart"><figcaption>${labels[metric]} <span class="muted">(${unit})</span></figcaption><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${labels[metric]} consumidos, objetivo diario${showMaintenance ? ' y mantenimiento' : ''} del ${shortDate(history.start)} al ${shortDate(history.end)}"><title>Consumo y objetivo diario${showMaintenance ? ' y mantenimiento del peso' : ''}</title>${grid}${ticks}${daily ? consumption : ''}${showMaintenance ? `<path d="${line('maintenance')}" class="chart-maintenance"/>` : ''}<path d="${line('target')}" class="chart-target"/>${daily ? '' : consumption}${weeklyOverlay}</svg><div class="chart-legend">${metric === 'calories' ? '<span><i class="legend-daily"></i>Consumo diario</span><span><i class="legend-week-progress"></i>Balance últimos 7 días</span>' : '<span><i class="legend-actual"></i>Consumido</span>'}<span><i class="legend-target"></i>Objetivo</span>${showMaintenance ? '<span><i class="legend-maintenance"></i>Mantenimiento</span>' : ''}</div></figure>${days.some(d => typeof d.actual[metric] === 'number') ? '' : '<p class="empty">Todavía no hay registros para este período.</p>'}<details class="history-data"><summary>Ver por día</summary><div class="history-table-wrap"><table><thead><tr><th>Día</th><th>Consumido</th><th>Objetivo</th><th>%</th></tr></thead><tbody>${days.slice().reverse().map(day => {
     const actual = day.actual[metric], target = day.target?.[metric];
     const range = metric === 'calories' ? calorieBudgetClass(actual, target, day.maintenance?.calories) : '';
     const consumed = typeof actual === 'number' ? `${fmt(actual)} ${unit}` : day.meals ? 'Sin macros' : 'Sin registro';
