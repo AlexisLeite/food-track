@@ -56,10 +56,11 @@ test('audio checkpoints transcription and meal creation; a retry resumes analysi
   assert.equal(calls[2].hash, calls[3].hash);
   assert.match(calls[2].hash, /^[a-f0-9]{64}$/);
 });
-test('photo is compressed once and remains available when upload fails; reevaluation keeps its instructions', async () => {
+test('photo upload retries keep the compressed photo and its description; reevaluation keeps its instructions', async () => {
   const item = {
     id: digest('photo'),
     kind: 'photo',
+    text: 'Media porción, sin aceite',
     blob: new Blob(['original'], {
       type: 'image/jpeg'
     }),
@@ -74,7 +75,7 @@ test('photo is compressed once and remains available when upload fails; reevalua
         type: 'image/jpeg'
       });
     },
-    request: async url => {
+    request: async (url, { body }) => {
       if (url === '/api/meals') {
         if (!attempts++) throw new Error('Offline');
         return {
@@ -83,6 +84,8 @@ test('photo is compressed once and remains available when upload fails; reevalua
           }
         };
       }
+      assert.equal(url, '/api/meals/photo-meal/analyze');
+      assert.equal(body.instructions, 'Media porción, sin aceite');
       return {
         meal: {
           id: 'photo-meal'

@@ -7,14 +7,14 @@ function applyTheme(theme = 'dark') {
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
   document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#ffffff' : '#161616';
 }
-import { createOutbox, processFoodSubmission, submissionHash } from './outbox.js?v=20261117-private-errors-1';
+import { createOutbox, processFoodSubmission, submissionHash } from './outbox.js?v=20261215-photo-description-1';
 import { createAssistant } from './assistant.js?v=20261117-private-errors-1';
 import { calorieBudgetClass, calorieProgressMarkup } from './calorie-progress.js?v=20261208-history-day-colors-1';
 import './dock-offset.js?v=20261023-safari-offset-16';
 import { bindDaySwipe } from './swipe.js?v=20261210-system-account-1';
 import { readApiResponse } from './api-response.js?v=20261117-private-errors-1';
 import { processingMarkup } from './processing.js';
-import { getMacroPlan, getGoalProjection, getCalorieLimits, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent, activityFactors, dailyActivityFactors, hasMacros, summarizeMeals } from './nutrition.js?v=20261106-expenditure-1';
+import { getMacroPlan, getGoalProjection, getCalorieLimits, getEstimatedExpenditure, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent, hasMacros, summarizeMeals } from './nutrition.js?v=20261215-custom-expenditure-1';
 import { historyControls } from './history-controls.js';
 import { mountBody } from './body.js?v=20261214-full-window';
 import { historyChart } from './history.js?v=20261214-full-window';
@@ -421,13 +421,15 @@ function renderDay() {
   const totals = summarizeMeals(meals), total = totals.calories, target = profile ? (week?.dailyCalories ?? profile.dailyCalories) : null;
   const dailyBudgetClass = loadingDay || dayError ? '' : calorieBudgetClass(total, target, maintenance);
   const weeklyBudgetClass = calorieBudgetClass(week?.total, week?.target, week?.maintenance);
-  root.innerHTML = `${header()}<div class="view-panel"><section class="daily-section" aria-label="Registro diario">${dateSelectorMarkup({ date: currentDate, today: localDate(), id: 'day-date' })}<div class="day-panel"><div class="calories" aria-live="polite"><div class="daily-counter ${dailyBudgetClass}" aria-label="Calorías del día: consumidas / ${total > target && Number.isFinite(maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}"><strong>${loadingDay ? '…' : dayError ? '—' : fmt(total)}</strong>${total > target && Number.isFinite(maintenance) ? `<span class="maintenance"> / ${fmt(maintenance)}</span><span class="target exceeded-target"> / <s>${(target === null ? '—' : fmt(target))}</s></span>` : `<span class="target"> / ${(target === null ? '—' : fmt(target))}</span>`}<span class="calorie-unit"> kcal</span></div><div class="weekly-counter ${weeklyBudgetClass}" aria-label="Calorías de la semana: consumidas / ${week && week.total > week.target && Number.isFinite(week.maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}" title="Semana de domingo a sábado"><span>${week ? fmt(week.total) : '—'}</span>${week && week.total > week.target && Number.isFinite(week.maintenance) ? `<span class="weekly-maintenance"> / ${fmt(week.maintenance)}</span><span class="weekly-target exceeded-target"> / <s>${fmt(week.target)}</s></span>` : `<span class="weekly-target"> / ${week ? fmt(week.target) : '—'}</span>`} kcal<span class="sr-only"> · Semana de domingo a sábado</span></div>${calorieProgress(total, target, maintenance)}${week?.exerciseAverageCalories ? `<small>Entrenamientos · promedio de 7 días: +${fmt(week.exerciseAverageCalories)} kcal/día</small>` : ''}</div>${profile ? macroSummary(totals, { ...profile, dailyCalories: target, macroPlan: getMacroPlan({ ...profile, dailyCalories: target }) }) : '<p class="hint">No hay una configuración guardada para esta fecha.</p>'}<button class="primary wide capture" data-action="photo" ${uploading ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 5 9.5 3h5L16 5h4a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z"/><circle cx="12" cy="12" r="4"/></svg>${uploading ? 'Guardando foto…' : 'Tomar foto'}</button><button class="wide describe-button" data-action="describe" ${uploading ? 'disabled' : ''}>Describir comida</button><input type="file" id="photo-input" accept="${photoFormats}" capture="environment" hidden><div class="meals">${loadingDay ? '<p class="empty" role="status">Cargando…</p>' : dayError ? `<p class="error">${esc(dayError)}</p><button class="text" data-action="retry-day">Reintentar</button>` : meals.length ? meals.map(m => dailyRecordMarkup({ kind: 'meal', id: m.id, photoUrl: m.photoUrl, name: m.selected?.name || 'Elegir comida', details: [m.selected?.portion || 'Pendiente de confirmar', ...(m.selected ? [hasMacros(m.selected) ? macroText(m.selected) : 'Sin macros · reevaluar'] : [])], calories: m.selected?.calories })).join('') : '<p class="empty">Todavía no registraste comidas.</p>'}</div></div></section></div>`;
+  const exerciseSummary = profile?.expenditureMode === 'custom' ? `Ejercicio personalizado · +${fmt(profile.dailyExerciseCalories)} kcal/día`
+    : week?.exerciseAverageCalories ? `Entrenamientos · promedio de 7 días: +${fmt(week.exerciseAverageCalories)} kcal/día` : '';
+  root.innerHTML = `${header()}<div class="view-panel"><section class="daily-section" aria-label="Registro diario">${dateSelectorMarkup({ date: currentDate, today: localDate(), id: 'day-date' })}<div class="day-panel"><div class="calories" aria-live="polite"><div class="daily-counter ${dailyBudgetClass}" aria-label="Calorías del día: consumidas / ${total > target && Number.isFinite(maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}"><strong>${loadingDay ? '…' : dayError ? '—' : fmt(total)}</strong>${total > target && Number.isFinite(maintenance) ? `<span class="maintenance"> / ${fmt(maintenance)}</span><span class="target exceeded-target"> / <s>${(target === null ? '—' : fmt(target))}</s></span>` : `<span class="target"> / ${(target === null ? '—' : fmt(target))}</span>`}<span class="calorie-unit"> kcal</span></div><div class="weekly-counter ${weeklyBudgetClass}" aria-label="Calorías de la semana: consumidas / ${week && week.total > week.target && Number.isFinite(week.maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}" title="Semana de domingo a sábado"><span>${week ? fmt(week.total) : '—'}</span>${week && week.total > week.target && Number.isFinite(week.maintenance) ? `<span class="weekly-maintenance"> / ${fmt(week.maintenance)}</span><span class="weekly-target exceeded-target"> / <s>${fmt(week.target)}</s></span>` : `<span class="weekly-target"> / ${week ? fmt(week.target) : '—'}</span>`} kcal<span class="sr-only"> · Semana de domingo a sábado</span></div>${calorieProgress(total, target, maintenance)}${exerciseSummary ? `<small>${exerciseSummary}</small>` : ''}</div>${profile ? macroSummary(totals, { ...profile, dailyCalories: target, macroPlan: getMacroPlan({ ...profile, dailyCalories: target }) }) : '<p class="hint">No hay una configuración guardada para esta fecha.</p>'}<button class="primary wide capture" data-action="photo" ${uploading ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 5 9.5 3h5L16 5h4a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z"/><circle cx="12" cy="12" r="4"/></svg>${uploading ? 'Guardando foto…' : 'Tomar foto'}</button><button class="wide describe-button" data-action="describe" ${uploading ? 'disabled' : ''}>Describir comida</button><input type="file" id="photo-input" accept="${photoFormats}" capture="environment" hidden><div class="meals">${loadingDay ? '<p class="empty" role="status">Cargando…</p>' : dayError ? `<p class="error">${esc(dayError)}</p><button class="text" data-action="retry-day">Reintentar</button>` : meals.length ? meals.map(m => dailyRecordMarkup({ kind: 'meal', id: m.id, photoUrl: m.photoUrl, name: m.selected?.name || 'Elegir comida', details: [m.selected?.portion || 'Pendiente de confirmar', ...(m.selected ? [hasMacros(m.selected) ? macroText(m.selected) : 'Sin macros · reevaluar'] : [])], calories: m.selected?.calories })).join('') : '<p class="empty">Todavía no registraste comidas.</p>'}</div></div></section></div>`;
   syncDock();
   root.querySelector('.calories').insertAdjacentHTML('beforeend',
     '<div id="device-activity" class="activity-summary" aria-live="polite" hidden></div>');
   renderActivity(mobileActivity.state());
   document.querySelector('#day-date').onchange = e => { changeDay(e.target.value).catch(e => toast(e.message, true)); };
-  document.querySelector('#photo-input').onchange = uploadPhoto;
+  document.querySelector('#photo-input').onchange = reviewPhoto;
 }
 async function loadDay() {
   const request = ++dayRequest; const cached = sectionCache.peek(`/api/day?date=${currentDate}`); loadingDay = !cached; dayError = ''; meals = cached?.meals || []; week = cached?.week || null; if (view === 'day' && user?.profile) render();
@@ -438,10 +440,13 @@ async function loadDay() {
 let workoutDate = localDate(), workoutsData = null, workoutRequest = 0, workoutError = '';
 function renderWorkouts() {
   const data = workoutsData?.date === workoutDate && workoutsData?.userId === user.id ? workoutsData : null;
-  const detailed = data?.profile?.expenditureMode === 'workouts';
+  const mode = data?.profile?.expenditureMode;
+  const detailed = mode === 'workouts';
+  const profileHint = mode === 'custom' ? 'Este día usa las calorías de ejercicio del perfil personalizado.'
+    : 'Este día usa el perfil estimado. El nivel de actividad ya contempla los entrenamientos.';
   const entries = data?.workouts || [];
   const total = entries.reduce((sum, w) => sum + w.calories, 0);
-  root.innerHTML = `${header('Entrenamientos')}<div class="view-panel"><section class="daily-section" aria-label="Registro de entrenamientos">${dateSelectorMarkup({ date: workoutDate, today: localDate(), id: 'workout-date', max: localDate() })}<div class="day-panel"><div class="calories workout-total" aria-live="polite"><div class="daily-counter"><strong>${data ? `+${fmt(total)}` : workoutError ? '—' : '…'}</strong><span class="calorie-unit"> kcal</span></div><small>Gasto por entrenamientos</small></div>${data ? detailed ? '<button class="primary wide capture" data-action="describe-workout">Describir entrenamiento</button><p class="hint">Gasto adicional al mantenimiento base, sin contar el reposo.</p>' : '<p class="hint">Este día usa el perfil estimado. El nivel de actividad ya contempla los entrenamientos.</p><button class="wide" data-action="profile-settings">Configurar perfil de gasto</button>' : ''}<div class="meals">${!data ? workoutError ? `<p class="error">${esc(workoutError)}</p><button class="text" data-action="retry-workouts">Reintentar</button>` : '<p class="empty" role="status">Cargando…</p>' : entries.length ? entries.map(w => dailyRecordMarkup({ kind: 'workout', id: w.id, name: w.description, details: [w.confirmed ? w.estimate.activities.map(a => `${a.name}: ${fmt(a.minutes)} min`).join(' · ') : 'Pendiente de confirmar'], calories: w.confirmed ? w.calories : null })).join('') : '<p class="empty">Todavía no registraste entrenamientos.</p>'}</div></div></section></div>`;
+  root.innerHTML = `${header('Entrenamientos')}<div class="view-panel"><section class="daily-section" aria-label="Registro de entrenamientos">${dateSelectorMarkup({ date: workoutDate, today: localDate(), id: 'workout-date', max: localDate() })}<div class="day-panel"><div class="calories workout-total" aria-live="polite"><div class="daily-counter"><strong>${data ? `+${fmt(total)}` : workoutError ? '—' : '…'}</strong><span class="calorie-unit"> kcal</span></div><small>Gasto por entrenamientos</small></div>${data ? detailed ? '<button class="primary wide capture" data-action="describe-workout">Describir entrenamiento</button><p class="hint">Gasto adicional al mantenimiento base, sin contar el reposo.</p>' : `<p class="hint">${profileHint}</p><button class="wide" data-action="profile-settings">Configurar perfil de gasto</button>` : ''}<div class="meals">${!data ? workoutError ? `<p class="error">${esc(workoutError)}</p><button class="text" data-action="retry-workouts">Reintentar</button>` : '<p class="empty" role="status">Cargando…</p>' : entries.length ? entries.map(w => dailyRecordMarkup({ kind: 'workout', id: w.id, name: w.description, details: [w.confirmed ? w.estimate.activities.map(a => `${a.name}: ${fmt(a.minutes)} min`).join(' · ') : 'Pendiente de confirmar'], calories: w.confirmed ? w.calories : null })).join('') : '<p class="empty">Todavía no registraste entrenamientos.</p>'}</div></div></section></div>`;
   syncDock();
   document.querySelector('#workout-date').onchange = e => { changeWorkoutDay(e.target.value).catch(error => toast(error.message, true)); };
   root.querySelectorAll('[data-workout]').forEach(button => { button.onclick = () => openWorkout(entries.find(w => w.id === button.dataset.workout)); });
@@ -608,8 +613,9 @@ function profileSettingsMarkup(p) {
       <div class="field">
         <label for="expenditureMode">Perfil de gasto</label>
         <select id="expenditureMode" name="expenditureMode">
-          <option value="estimated" ${p.expenditureMode !== 'workouts' ? 'selected' : ''}>Estimado</option>
+          <option value="estimated" ${(p.expenditureMode ?? 'estimated') === 'estimated' ? 'selected' : ''}>Estimado</option>
           <option value="workouts" ${p.expenditureMode === 'workouts' ? 'selected' : ''}>Por entrenamientos</option>
+          <option value="custom" ${p.expenditureMode === 'custom' ? 'selected' : ''}>Personalizado</option>
         </select>
         <small id="expenditure-help"></small>
       </div>
@@ -626,6 +632,10 @@ function profileSettingsMarkup(p) {
           ${[['', 'Seleccionar'], ['sedentary', 'Sedentario · poco o ningún ejercicio'], ['light', 'Ligero · 1–3 días por semana'], ['moderate', 'Moderado · 3–5 días por semana'], ['active', 'Alto · 6–7 días por semana'], ['very_active', 'Muy alto · trabajo físico y ejercicio']].map(([value, label]) =>
             `<option value="${value}" ${p.activity === value ? 'selected' : ''}>${label}</option>`).join('')}
         </select>
+      </div>
+      <div class="field" id="custom-exercise-field" hidden>
+        <label for="dailyExerciseCalories">Calorías de ejercicio por día (kcal)</label>
+        <input id="dailyExerciseCalories" name="dailyExerciseCalories" type="number" inputmode="decimal" min="0" step="any" value="${esc(p.dailyExerciseCalories ?? '')}">
       </div>
       <div class="field">
         <label for="maxDailyDeficitPercent">Déficit máximo diario (%)</label>
@@ -709,28 +719,36 @@ function renderSettings() {
     value.waist = value.waist ? Number(value.waist) : null;
     value.recordWeight = recorded.has('weight');
     value.recordWaist = recorded.has('waist');
-    if (value.expenditureMode === 'workouts' && !value.activity) value.activity = 'sedentary';
+    if (value.expenditureMode !== 'estimated' && !value.activity) value.activity = 'sedentary';
+    if (value.expenditureMode === 'custom') value.dailyExerciseCalories = form.dailyExerciseCalories.valueAsNumber;
     return value;
   };
   const syncExpenditureFields = () => {
-    const detailed = form.expenditureMode.value === 'workouts';
-    document.querySelector('#daily-activity-field').hidden = !detailed;
-    document.querySelector('#estimated-activity-field').hidden = detailed;
-    form.activity.required = !detailed;
-    document.querySelector('#expenditure-help').textContent = detailed ? 'El gasto base excluye entrenamientos. Registrá cada sesión: el promedio de los últimos 7 días se suma al gasto base y al objetivo.' : 'El nivel semanal ya incluye tus entrenamientos habituales.';
+    const mode = form.expenditureMode.value;
+    const estimated = mode === 'estimated', custom = mode === 'custom';
+    document.querySelector('#daily-activity-field').hidden = estimated;
+    document.querySelector('#estimated-activity-field').hidden = !estimated;
+    document.querySelector('#custom-exercise-field').hidden = !custom;
+    form.activity.required = estimated;
+    form.dailyExerciseCalories.required = custom;
+    form.dailyExerciseCalories.disabled = !custom;
+    document.querySelector('#expenditure-help').textContent = {
+      estimated: 'El nivel semanal ya incluye tus entrenamientos habituales.',
+      workouts: 'El gasto base excluye entrenamientos. Registrá cada sesión: el promedio de los últimos 7 días se suma al gasto base y al objetivo.',
+      custom: 'Las calorías de ejercicio que ingreses se suman cada día al gasto de tu actividad cotidiana.',
+    }[mode];
   };
   syncExpenditureFields();
   form.oninput = () => {
     syncExpenditureFields();
     const v = profileInput(), el = document.querySelector('#estimate');
-    if (!v.height || !v.age || !v.weight || !v.targetWeight || !v.gender || (v.expenditureMode !== 'workouts' && !v.activity) || v.targetDate <= localDate()) { el.hidden = true; return; }
-    const factor = v.expenditureMode === 'workouts' ? dailyActivityFactors[v.dailyActivity] : activityFactors[v.activity];
-    const expenditure = Math.round((10 * v.weight + 6.25 * v.height - 5 * v.age + (v.gender === 'male' ? 5 : -161)) * factor);
-    const days = Math.round((Date.parse(v.targetDate) - Date.parse(localDate())) / 86400000);
+    const startDate = localDate(), expenditure = getEstimatedExpenditure(v);
+    if (!v.height || !v.age || !v.weight || !v.targetWeight || !v.gender || expenditure === null || v.targetDate <= startDate) { el.hidden = true; return; }
+    const days = Math.round((Date.parse(v.targetDate) - Date.parse(startDate)) / 86400000);
     const requested = Math.round(expenditure + (v.targetWeight - v.weight) * 7700 / days);
     const { minimum, maximum } = getCalorieLimits({ ...v, expenditure });
     const dailyCalories = Math.round(Math.max(minimum, Math.min(maximum, requested)));
-    el.innerHTML = estimateMarkup({ ...v, startDate: localDate(), expenditure, dailyCalories, requestedCalories: requested, limited: dailyCalories !== requested }); el.hidden = false;
+    el.innerHTML = estimateMarkup({ ...v, startDate, expenditure, dailyCalories, requestedCalories: requested, limited: dailyCalories !== requested }); el.hidden = false;
   };
   form.onsubmit = async e => {
     e.preventDefault(); const button = form.querySelector('[type=submit]'); button.disabled = true; const error = document.querySelector('#profile-error'); error.hidden = true;
@@ -783,12 +801,67 @@ async function preparePhoto(file) {
     throw new Error('No se pudo reducir la foto. Probá con otra imagen.');
   } finally { URL.revokeObjectURL(url); }
 }
-async function uploadPhoto(e, date = currentDate) {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file || uploading || analysisBusy || audioBusy) return;
-  if (file.size > 40 * 1024 * 1024) return toast('La foto supera los 40 MB.', true);
-  await submitFood({ kind: 'photo', date, blob: file, source: 'photo' }).catch(() => {});
+function selectedPhoto(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (file?.size > 40 * 1024 * 1024) { toast('La foto supera los 40 MB.', true); return null; }
+  return file;
+}
+
+function reviewPhoto(event, date = currentDate) {
+  let photo = selectedPhoto(event.currentTarget);
+  if (!photo || !user || uploading || analysisBusy || audioBusy) return;
+  const identity = user.id;
+  voice.cancel({ restore: false });
+  dialog.innerHTML = `${modalHeader('Revisar foto')}<div class="dialog-body">
+    <form id="photo-review-form" class="stack photo-review">
+      <img class="meal-photo" alt="Foto de la comida seleccionada">
+      <p class="hint" data-photo-status role="status" hidden>No se pudo abrir la foto. Elegí otra de la biblioteca.</p>
+      <div class="field">
+        <label for="photo-instructions">Descripción (opcional)</label>
+        <textarea id="photo-instructions" name="instructions" maxlength="1500" placeholder="Porción, ingredientes o preparación…"></textarea>
+      </div>
+      <button type="submit" class="primary wide" disabled>Analizar foto</button>
+      <button type="button" class="text wide" data-action="upload-photo">Elegir de la biblioteca</button>
+      <input type="file" id="upload-photo-input" accept="image/*" hidden>
+    </form>
+  </div>`;
+  const form = dialog.querySelector('#photo-review-form');
+  const picture = form.querySelector('img'), status = form.querySelector('[data-photo-status]');
+  const submit = form.querySelector('[type="submit"]');
+  let previewUrl;
+  const releasePreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+  };
+  const showPreview = file => {
+    releasePreview();
+    photo = file;
+    previewUrl = URL.createObjectURL(file);
+    picture.hidden = false; status.hidden = true; submit.disabled = true;
+    picture.src = previewUrl;
+  };
+  picture.onload = () => { submit.disabled = false; };
+  picture.onerror = () => { picture.hidden = true; status.hidden = false; };
+  form.querySelector('#upload-photo-input').onchange = e => {
+    const file = selectedPhoto(e.currentTarget);
+    if (file) showPreview(file);
+  };
+  dialog.addEventListener('close', releasePreview, { once: true });
+  showPreview(photo);
+  showModal();
+  dialog.querySelector('[data-action="close"]').focus({ preventScroll: true });
+
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (submit.disabled || user?.id !== identity) return;
+    if (analysisBusy || uploading || audioBusy) return toast('Esperá a que termine el análisis actual.');
+    submit.disabled = true;
+    form.querySelector('[data-action="upload-photo"]').disabled = true;
+    const item = { kind: 'photo', date, blob: photo, source: 'photo', text: form.elements.instructions.value.trim() };
+    await closeModal();
+    if (user?.id === identity) await submitFood(item).catch(() => {});
+  };
 }
 for (const kind of ['photo', 'meal', 'reevaluate']) outbox.register(kind, async (item, checkpoint, checkUser) => {
   if (analysisBusy || uploading) throw new Error('Esperá a que termine el análisis actual.');
@@ -818,10 +891,10 @@ function modalHeader(title) {
 function openDescription() {
   if (analysisBusy || audioBusy || uploading) return toast('Esperá a que termine el análisis actual.');
   const date = currentDate;
-  dialog.innerHTML = `${modalHeader('Describir comida')}<div class="dialog-body"><form id="description-form">${voice.button({ photo: true })}<input type="file" id="upload-photo-input" accept="${photoFormats}" hidden></form></div>`;
+  dialog.innerHTML = `${modalHeader('Describir comida')}<div class="dialog-body"><form id="description-form">${voice.button({ photo: true })}<input type="file" id="upload-photo-input" accept="image/*" hidden></form></div>`;
   showModal();
   const form = document.querySelector('#description-form');
-  form.querySelector('#upload-photo-input').onchange = event => uploadPhoto(event, date);
+  form.querySelector('#upload-photo-input').onchange = event => reviewPhoto(event, date);
   voice.bind(form,
     (text, source) => submitFood({ kind: 'meal', date, text, source }),
     blob => submitFood({ kind: 'meal', date, blob, source: 'audio' }));

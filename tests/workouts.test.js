@@ -86,6 +86,26 @@ test('new profiles default to ten percent; forty is the product ceiling, without
     dailyActivity: 'unknown'
   }, '2026-10-18'));
 });
+test('custom exercise adds the daily estimate to the base and leaves workout records out of the budget', () => {
+  const date = '2026-10-18';
+  const custom = { ...input, expenditureMode: 'custom', dailyActivity: 'sedentary' };
+  const base = calculateProfile({ ...custom, dailyExerciseCalories: 0 }, date);
+  const profile = calculateProfile({ ...custom, dailyExerciseCalories: 500 }, date);
+  assert.equal(base.expenditure, 2099);
+  assert.equal(profile.expenditure, base.expenditure + 500);
+  assert.equal(profile.dailyExerciseCalories, 500);
+  const week = buildWeek({
+    date, profile, meals: [],
+    goals: [{ date, profile: JSON.stringify(profile) }],
+    workouts: [{ date, confirmed: true, calories: 700 }]
+  });
+  assert.equal(week.dailyCalories, profile.dailyCalories);
+  assert.equal(week.exerciseAverageCalories, 0);
+  assert.equal(week.maintenance, 7 * profile.expenditure);
+  for (const dailyExerciseCalories of [-1, '500', undefined, null, Infinity]) {
+    assert.throws(() => calculateProfile({ ...custom, dailyExerciseCalories }, date), /calorías diarias de ejercicio/);
+  }
+});
 test('exercise estimation uses weight and subtracts resting energy; malformed and missing duration responses fail', () => {
   const estimate = workoutEstimate(result, 80);
   assert.equal(estimate.calories, 252);
