@@ -489,6 +489,30 @@ export async function createApplication({
     if (revisions.includes(etag) || revisions.includes('*')) return res.status(304).end();
     return res.json(data);
   }
+  app.get('/api/meals/search', async (req, res) => {
+    const query = req.query.q ?? '';
+    if (typeof query !== 'string' || query.length > 100) throw fail(400, 'Buscá con hasta 100 caracteres.');
+    const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    const terms = normalize(query).split(/\s+/).filter(Boolean);
+    const rows = await db.prepare(`
+      SELECT m.id, m.date, m.selected, d.description,
+        (SELECT a.description FROM analyses a WHERE a.meal_id=m.id
+         ORDER BY a.created_at DESC, a.${order} DESC LIMIT 1) AS summary
+      FROM meals m LEFT JOIN meal_descriptions d ON d.meal_id=m.id
+      WHERE m.user_id=? ORDER BY m.date DESC, m.created_at DESC, m.id DESC
+      ${terms.length ? '' : 'LIMIT 20'}
+    `).all(req.user.id);
+    const meals = [];
+    for (const row of rows) {
+      const selected = row.selected ? JSON.parse(row.selected) : null;
+      const name = selected?.name || row.summary || row.description || 'Comida con foto';
+      const haystack = normalize([name, selected?.portion, row.description, row.summary].join(' '));
+      if (!terms.every(term => haystack.includes(term))) continue;
+      meals.push({ id: row.id, date: row.date, name, portion: selected?.portion, calories: selected?.calories, canRepeat: !!selected });
+      if (meals.length === 20) break;
+    }
+    res.json({ meals });
+  });
   app.get('/api/day', async (req, res) => {
     if (!validDate(req.query.date)) throw fail(400, 'Fecha inválida.');
     const meals = await Promise.all((await db.prepare('SELECT * FROM meals WHERE user_id=? AND date=? ORDER BY created_at').all(req.user.id, req.query.date)).map(mealData));

@@ -18,7 +18,7 @@ import { getMacroPlan, getGoalProjection, getCalorieLimits, defaultMaxDailyDefic
 import { historyControls } from './history-controls.js';
 import { mountBody } from './body.js?v=20261214-full-window';
 import { historyChart } from './history.js?v=20261214-full-window';
-import { createVoiceInput } from './voice.js?v=20261204-photo-option-1';
+import { createVoiceInput } from './voice.js?v=20261218-meal-search-1';
 import { createUserCache, isCancelledError } from './cache.js?v=20261020-week-allocation-1';
 const outbox = createOutbox({ notify: (message,error) => toast(message,error) });
 const assistant = createAssistant({ notify: (message,error) => toast(message,error), outbox });
@@ -818,14 +818,130 @@ function modalHeader(title) {
 function openDescription() {
   if (analysisBusy || audioBusy || uploading) return toast('Esperá a que termine el análisis actual.');
   const date = currentDate;
-  dialog.innerHTML = `${modalHeader('Describir comida')}<div class="dialog-body"><form id="description-form">${voice.button({ photo: true })}<input type="file" id="upload-photo-input" accept="${photoFormats}" hidden></form></div>`;
+  dialog.innerHTML = `${modalHeader('Describir comida')}<div class="dialog-body"><form id="description-form">${voice.button({ photo: true, search: true })}<input type="file" id="upload-photo-input" accept="${photoFormats}" hidden></form>
+    <section class="meal-search" aria-label="Buscar comidas" hidden>
+      <button type="button" class="text" data-search-back>Volver</button>
+      <label for="meal-search-query">Buscar comidas registradas</label>
+      <input type="search" id="meal-search-query" maxlength="100" placeholder="Nombre o descripción" autocomplete="off">
+      <p class="hint" data-search-status role="status"></p>
+      <ul class="meal-search-results"></ul>
+      <div class="repeat-confirmation" data-search-confirmation hidden>
+        <p id="meal-search-confirmation-label"></p>
+        <div><button type="button" class="primary" data-search-repeat aria-describedby="meal-search-confirmation-label">Confirmar</button><button type="button" data-search-cancel>Cancelar</button></div>
+      </div>
+    </section></div>`;
   showModal();
-  const form = document.querySelector('#description-form');
+  const form = dialog.querySelector('#description-form');
+  bindMealSearch(form, date);
   form.querySelector('#upload-photo-input').onchange = event => uploadPhoto(event, date);
   voice.bind(form,
     (text, source) => submitFood({ kind: 'meal', date, text, source }),
     blob => submitFood({ kind: 'meal', date, blob, source: 'audio' }));
   form.querySelector('[data-action=record-audio]').focus({ preventScroll: true });
+}
+
+function bindMealSearch(form, date) {
+  const panel = dialog.querySelector('.meal-search');
+  const toggle = form.querySelector('[data-action=search-meals]');
+  const back = panel.querySelector('[data-search-back]');
+  const input = panel.querySelector('input');
+  const status = panel.querySelector('[data-search-status]');
+  const results = panel.querySelector('ul');
+  const confirmation = panel.querySelector('[data-search-confirmation]');
+  const label = panel.querySelector('#meal-search-confirmation-label');
+  const repeat = panel.querySelector('[data-search-repeat]');
+  const cancel = panel.querySelector('[data-search-cancel]');
+  const formatDate = new Intl.DateTimeFormat('es-UY', { dateStyle: 'short' });
+  const dateLabel = value => formatDate.format(new Date(`${value}T12:00:00Z`));
+  const identity = user.id;
+  let timer, search, matches = [], selection = null, busy = false;
+
+  function setBusy(value) {
+    busy = value;
+    back.disabled = input.disabled = repeat.disabled = cancel.disabled = busy;
+    results.inert = busy;
+  }
+  function clearSelection() {
+    selection = null;
+    confirmation.hidden = true;
+    results.hidden = false;
+  }
+  async function load() {
+    const request = new AbortController();
+    search = request;
+    const current = () => !request.signal.aborted && panel.isConnected && !panel.hidden && dialog.open && user?.id === identity;
+    try {
+      const data = await api(`/api/meals/search?q=${encodeURIComponent(input.value.trim())}`, { signal: request.signal });
+      if (!current()) return;
+      matches = data.meals;
+      results.innerHTML = matches.map((meal, index) => `<li><button type="button" class="option" data-search-result="${index}">
+        <span class="option-label"><strong>${esc(meal.name)}</strong><small>${esc([meal.portion, dateLabel(meal.date)].filter(Boolean).join(' · '))}</small></span>
+        <span class="kcal">${meal.canRepeat ? `${fmt(meal.calories)} kcal` : 'Ver registro'}</span></button></li>`).join('');
+      status.textContent = matches.length ? '' : input.value.trim() ? 'No encontramos comidas con esa búsqueda.' : 'Todavía no registraste comidas.';
+    } catch (error) {
+      if (current()) status.textContent = error.message;
+    }
+  }
+  function schedule() {
+    search?.abort();
+    clearTimeout(timer);
+    clearSelection();
+    results.replaceChildren();
+    status.textContent = 'Buscando…';
+    timer = setTimeout(load, 200);
+  }
+  toggle.onclick = () => {
+    if (audioBusy || uploading || analysisBusy) return;
+    form.hidden = true;
+    panel.hidden = false;
+    input.focus();
+    schedule();
+  };
+  back.onclick = () => {
+    clearTimeout(timer);
+    search?.abort();
+    panel.hidden = true;
+    form.hidden = false;
+    toggle.focus();
+  };
+  input.oninput = schedule;
+  cancel.onclick = () => {
+    const index = matches.indexOf(selection);
+    clearSelection();
+    results.querySelector(`[data-search-result="${index}"]`)?.focus();
+  };
+  results.onclick = async event => {
+    const button = event.target.closest('[data-search-result]');
+    if (!button || busy) return;
+    const meal = matches[Number(button.dataset.searchResult)];
+    if (meal.canRepeat) {
+      selection = meal;
+      label.textContent = `¿Registrar ${meal.name} el ${dateLabel(date)}?`;
+      confirmation.hidden = false;
+      results.hidden = true;
+      repeat.focus();
+    } else {
+      setBusy(true);
+      await closeModal();
+      if (user?.id !== identity) return;
+      await switchView('day', meal.date);
+      if (user?.id !== identity || view !== 'day' || currentDate !== meal.date || dialog.open) return;
+      activeMeal = meals.find(entry => entry.id === meal.id);
+      if (activeMeal) openMeal();
+      else if (!dayError) toast('No se encontró esa comida.', true);
+    }
+  };
+  repeat.onclick = async () => {
+    if (!selection || busy || user?.id !== identity) return;
+    setBusy(true);
+    try {
+      await repeatRegisteredMeal(selection.id, date, () => panel.isConnected && !panel.hidden);
+    } catch (error) {
+      if (user?.id === identity) toast(error.message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
 }
 
 function optionMarkup(analysis, selected) {
@@ -869,29 +985,30 @@ function openMeal() {
     if (!date || repeating || !picker.isConnected || !dialog.open) return;
     repeating = true; confirmRepeat.disabled = true; cancelRepeat.disabled = true; repeatButton.disabled = true; picker.setAttribute('aria-busy', 'true');
     picker.disabled = true;
-    const identity = user?.id, navigation = navigationRequest;
-    try {
-      const { meal } = await api(`/api/meals/${m.id}/repeat`, { method: 'POST', body: { date } });
-      if (user?.id !== identity) return;
-      if (picker.isConnected && dialog.open) closeModal();
-      const label = new Intl.DateTimeFormat('es-UY').format(new Date(`${date}T12:00:00Z`));
-      toast(`Comida repetida para el ${label}`);
-      if (view === 'day') {
-        if (meal.date === currentDate) meals.push(meal);
-        if (week && date >= week.start && date <= week.end) week.total += meal.selected.calories;
-        render();
-        try {
-          const data = await api(`/api/day?date=${currentDate}`);
-          if (user?.id === identity && navigationRequest === navigation && view === 'day') { meals = data.meals; week = data.week; render(); }
-        } catch (error) { if (user?.id === identity) toast(error.message, true); }
-      }
-    } catch (error) { toast(error.message, true); }
+    try { await repeatRegisteredMeal(m.id, date, () => picker.isConnected); }
+    catch (error) { toast(error.message, true); }
     finally {
       repeating = false; confirmRepeat.disabled = false; cancelRepeat.disabled = false; repeatButton.disabled = false; picker.removeAttribute('aria-busy');
       picker.disabled = false;
     }
   };
-
+}
+async function repeatRegisteredMeal(id, date, isCurrent) {
+  const identity = user?.id, navigation = navigationRequest;
+  const { meal } = await api(`/api/meals/${id}/repeat`, { method: 'POST', body: { date } });
+  if (user?.id !== identity) return;
+  if (isCurrent() && dialog.open) closeModal();
+  const label = new Intl.DateTimeFormat('es-UY').format(new Date(`${date}T12:00:00Z`));
+  toast(`Comida repetida para el ${label}`);
+  if (view === 'day') {
+    if (meal.date === currentDate && !meals.some(entry => entry.id === meal.id)) meals.push(meal);
+    if (week && date >= week.start && date <= week.end) week.total += meal.selected.calories;
+    render();
+    try {
+      const data = await api(`/api/day?date=${currentDate}`);
+      if (user?.id === identity && navigationRequest === navigation && view === 'day') { meals = data.meals; week = data.week; render(); }
+    } catch (error) { if (user?.id === identity) toast(error.message, true); }
+  }
 }
 function updateMeal(meal) { const i = meals.findIndex(m => m.id === meal.id); if (i >= 0) { if (week) week.total += (meal.selected?.calories || 0) - (meals[i].selected?.calories || 0); meals[i] = meal; } }
 document.addEventListener('click', async e => {

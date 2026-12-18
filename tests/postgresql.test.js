@@ -120,6 +120,9 @@ test('PostgreSQL app: login, profiles, parallel quotas, durable/retried jobs, re
     assert.equal((await request('/api/extractions/'+jobs[0].id,{cookie:b.cookie})).status,404);
     const analysis=result.data.result.meal.analyses[0];
     assert.equal((await request(`/api/meals/${jobs[0].mealId}/selection`,{method:'PUT',body:{analysisId:analysis.id,optionIndex:0},cookie})).status,200);
+    const search = '/api/meals/search?q=MEAL+0';
+    assert.deepEqual((await request(search,{cookie})).data.meals.map(meal => [meal.id, meal.calories, meal.canRepeat]), [[jobs[0].mealId, 300, true]]);
+    assert.deepEqual((await request(search,{cookie:b.cookie})).data, { meals: [] });
     assert.equal((await request(`/api/meals/${jobs[0].mealId}/repeat`,{method:'POST',body:{date:dateOffset(day,1)},cookie})).status,201);
     const exercise=await request('/api/workouts',{method:'POST',body:{date:day,description:'walk'},cookie,key:key()});assert.equal(exercise.status,202,JSON.stringify(exercise));
     await until(async()=> (await application.db.prepare('SELECT COUNT(*) AS n FROM workouts').get()).n===1);
