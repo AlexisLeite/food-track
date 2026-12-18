@@ -228,6 +228,19 @@ button.statistics-user{width:100%;text-align:left;border:0;border-bottom:1px sol
   pointer-events: none;
 }
 
+#description-form .input-options:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 20px;
+  width: min(100%, 320px);
+  margin-inline: auto;
+  padding: 8px 0 16px;
+}
+#description-form .input-options > .voice-control {
+  gap: 10px;
+  padding: 10px 0;
+}
+
 .meal-search:not([hidden]){display:grid;gap:12px}
 .meal-search>button{justify-self:start}
 .meal-search label{font-weight:700}
