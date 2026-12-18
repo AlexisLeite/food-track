@@ -143,6 +143,13 @@ test('repeating copies the selected snapshot and independent photo/options with 
         optionIndex: 0
       }
     });
+    const search = '/api/meals/search?q=ARR%C3%93Z+plato';
+    assert.equal((await request(search)).status, 401);
+    assert.deepEqual((await request(search, { cookie: bob.cookie })).body, { meals: [] });
+    assert.deepEqual((await request(search, { cookie })).body, {
+      meals: [{ id, date: '2026-10-19', name: 'Arroz', portion: 'Un plato', calories: 300, canRepeat: true }]
+    });
+    assert.deepEqual((await request('/api/meals/search?q=%25', { cookie })).body, { meals: [] });
     await request(`/api/meals/${id}/analyze`, {
       method: 'POST',
       cookie,

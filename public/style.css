@@ -228,3 +228,12 @@ button.statistics-user{width:100%;text-align:left;border:0;border-bottom:1px sol
   stroke-linecap: round;
   pointer-events: none;
 }
+
+.meal-search:not([hidden]){display:grid;gap:12px}
+.meal-search>button{justify-self:start}
+.meal-search label{font-weight:700}
+.meal-search-results:not([hidden]){display:grid;gap:8px;list-style:none;margin:0;padding:0}
+.meal-search-results .option{width:100%;text-align:left}
+.meal-search-results .option-label{min-width:0;overflow-wrap:anywhere}
+.meal-search-results .kcal{white-space:nowrap}
+.meal-search [data-search-confirmation-label]{overflow-wrap:anywhere}
