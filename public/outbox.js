@@ -135,5 +135,6 @@ export async function processFoodSubmission(item, checkpoint, checkUser, { reque
     } else data = await send('/api/meals/describe', { date: item.date, description: item.text }, 'create');
     await checkpoint({ mealId: data.meal.id });
   }
-  return send(`/api/meals/${item.mealId}/analyze`, { instructions: item.kind === 'reevaluate' ? item.text || '' : '' }, 'analyze');
+  const instructions = item.kind === 'photo' || item.kind === 'reevaluate' ? item.text || '' : '';
+  return send(`/api/meals/${item.mealId}/analyze`, { instructions }, 'analyze');
 }

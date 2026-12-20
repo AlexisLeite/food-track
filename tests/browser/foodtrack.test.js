@@ -170,8 +170,10 @@ test('Foodtrack browser workflows', async (t) => {
       .png()
       .toBuffer();
     await page.setInputFiles('#photo-input', { name: 'meal.png', mimeType: 'image/png', buffer });
-    await page.locator('[data-analysis]').filter({ hasText: '200' }).click();
-    const meal = page.locator('[data-meal]').filter({ hasText: '200' });
+    await page.fill('#photo-instructions', '350 kcal');
+    await page.click('#photo-review-form button[type=submit]');
+    await page.locator('[data-analysis]').filter({ hasText: '350' }).click();
+    const meal = page.locator('[data-meal]').filter({ hasText: '350' });
     await meal.click();
     page.once('dialog', (dialog) => dialog.accept());
     const enabled = page.waitForResponse((r) => r.url().endsWith('/periodic'));

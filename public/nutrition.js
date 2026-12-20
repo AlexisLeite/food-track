@@ -47,6 +47,14 @@ export const defaultMaxDailyDeficitPercent = 10;
 export const maxDailyDeficitPercent = 40;
 export const activityFactors = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, very_active: 1.9 };
 export const dailyActivityFactors = { sedentary: 1.2, standing: 1.375, physical: 1.55 };
+export function getEstimatedExpenditure({ weight, height, age, gender, expenditureMode, activity, dailyActivity, dailyExerciseCalories }) {
+  const exercise = expenditureMode === 'custom' ? dailyExerciseCalories : 0;
+  if (!Number.isFinite(exercise) || exercise < 0) return null;
+  const factor = expenditureMode === 'estimated' ? activityFactors[activity] : dailyActivityFactors[dailyActivity];
+  const resting = 10 * weight + 6.25 * height - 5 * age + (gender === 'male' ? 5 : -161);
+  const expenditure = Math.round(resting * factor + exercise);
+  return Number.isSafeInteger(expenditure) ? expenditure : null;
+}
 export function getCalorieLimits({ expenditure, maxDailyDeficitPercent: percent }) {
   if (!Number.isFinite(expenditure)) return { minimum: 0, maximum: Infinity };
   return { minimum: Math.max(0, Number.isFinite(percent) ? Math.ceil(expenditure * (1 - percent / 100)) : expenditure - 1200), maximum: expenditure + 500 };
