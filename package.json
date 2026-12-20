@@ -18,7 +18,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:backup": "node --env-file=.env scripts/backup-database.mjs",
     "test:postgres": "node --test tests/postgresql.test.js",
-    "test:coverage": "c8 --all --include \"server/*.js\" --include \"public/*.js\" --include \"client/**/*.{js,ts,tsx}\" --check-coverage --lines 85.01 --reporter text --reporter html node --test tests/*.test.js tests/browser/*.test.js"
+    "test:coverage": "c8 --all --include \"server/*.js\" --include \"public/*.js\" --include \"public/prototipo/*.js\" --include \"client/**/*.{js,ts,tsx}\" --check-coverage --lines 85.01 --reporter text --reporter html node --test tests/*.test.js tests/browser/*.test.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

@@ -34,7 +34,7 @@ const analyzeWorkout = async () => ({
 });
 
 // Chromium reports HTTP URLs. Give c8 the same source paths it sees in Node.
-async function collectCoverage(page, baseURL) {
+async function collectCoverage(page, baseURL, path) {
   const directory = process.env.NODE_V8_COVERAGE;
   if (!directory) return async () => {};
   // Flush the current document before Chromium destroys its execution context.
@@ -46,18 +46,18 @@ async function collectCoverage(page, baseURL) {
     for (const entry of entries) {
       if (!entry.url.startsWith(baseURL + '/')) continue;
       const { pathname } = new URL(entry.url);
-      if (!/^\/[\w-]+\.js$/.test(pathname)) continue;
+      if (!/^\/(?:prototipo\/)?[\w-]+\.js$/.test(pathname)) continue;
       const url = new URL('../../public' + pathname, import.meta.url).href;
       result.push({ ...entry, url });
     }
-    assert.ok(result.some((entry) => entry.url.endsWith('/public/app.js')));
-    const file = join(directory, `coverage-browser-${process.pid}-${documentIndex++}.json`);
+    assert.ok(result.some((entry) => entry.url.endsWith('/public' + path + 'app.js')));
+    const file = join(directory, `coverage-browser-${path.length}-${process.pid}-${documentIndex++}.json`);
     await writeFile(file, JSON.stringify({ result }));
     if (restart) await page.coverage.startJSCoverage();
   };
 }
 
-test('Foodtrack browser workflows', async (t) => {
+for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + entry, async (t) => {
   const dataDir = await mkdtemp(join(tmpdir(), 'foodtrack-browser-'));
   const server = createServer();
   server.listen(0, '127.0.0.1');
@@ -105,6 +105,7 @@ test('Foodtrack browser workflows', async (t) => {
         height: 175,
         age: 30,
         weight: 80,
+        waist: 86,
         targetWeight: 75,
         gender: 'male',
         activity: 'moderate',
@@ -118,7 +119,7 @@ test('Foodtrack browser workflows', async (t) => {
   db.prepare("UPDATE users SET enable_codex_extraction=1 WHERE username='alexis'").run();
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  const saveCoverage = await collectCoverage(page, baseURL);
+  const saveCoverage = await collectCoverage(page, baseURL, entry);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const go = (section) => page.locator(`.bottom-nav [data-action="${section}"]`).click();
@@ -135,8 +136,17 @@ test('Foodtrack browser workflows', async (t) => {
   await page.route('**/api/transcribe', (route) =>
     route.fulfill({ json: { text: '425 calorías de omelete' } })
   );
-  await page.goto('/');
+  await page.goto(entry);
   await check('day', '#day-date');
+  if (entry === '/prototipo/') {
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.ok(await page.locator('#app-dock').evaluate(el => el.offsetHeight <= 93));
+      assert.ok(await page.locator('#app-scroll').evaluate(el => el.scrollWidth <= el.clientWidth));
+      assert.equal(await page.locator('.bottom-nav-button').count(), 6);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
   const action = (name) => page.click(`[data-action="${name}"]`);
   async function describe(text) {
     await action('write-food');
@@ -230,6 +240,13 @@ test('Foodtrack browser workflows', async (t) => {
     await go('history');
     await page.selectOption('#history-range', '90');
     await reload('history', '.history-chart');
+    if (entry === '/prototipo/') {
+      await page.locator('.chart-daily').waitFor({state:'attached'});
+      const slider = page.locator('.day-scrubber');
+      await slider.press('Home');
+      assert.equal(await page.locator('.daily-readout').getAttribute('data-history-date'), dateOffset(today(), -89));
+      await slider.press('End');
+    }
     assert.equal(await page.inputValue('#history-range'), '90');
     await page.getByRole('button', { name: 'Evolución corporal' }).click();
     await page.selectOption('#history-range', '0');
@@ -273,19 +290,73 @@ test('Foodtrack browser workflows', async (t) => {
     await page.click('.assistant-send');
     await page.getByText('Registro revisado').nth(1).waitFor();
   });
+  if (entry === '/prototipo/') {
+    await t.test('prototype motion, mobile activity and complete profile', async () => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.evaluate(() => {
+        window.comidaActivityBridge = { provider: 'health-connect', supported: true };
+        window.ReactNativeWebView = {
+          postMessage(message) {
+            const { id } = JSON.parse(message);
+            const result = { status: 'ready', steps: 4321, activeKcal: 179, readAt: new Date().toISOString() };
+            dispatchEvent(new CustomEvent('comida:activity-result', { detail: { id, result } }));
+          }
+        };
+        dispatchEvent(new Event('comida:activity-ready'));
+      });
+      await go('settings');
+      await page.click('[data-settings-section=conexiones]');
+      await action('activity-connect');
+      await action('day');
+      await page.locator('#device-activity .activity-metrics').waitFor();
+      await action('activity-refresh');
+      await action('describe');
+      await action('close');
+      await page.locator('dialog').waitFor({ state: 'hidden' });
+      await go('settings');
+      await action('activity-disconnect');
+      await page.click('[data-settings-section=alimentacion]');
+      await page.selectOption('#expenditureMode', 'custom');
+      await page.selectOption('#expenditureMode', 'estimated');
+      await page.selectOption('#expenditureMode', 'workouts');
+      await page.fill('#weight', '79');
+      await page.click('#profile-form [type=submit]');
+      await check('day', '#day-date');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+    });
+
+    await t.test('body series, readings and statistics drill-down', async () => {
+      await go('history');
+      await page.getByRole('button', { name: 'Evolución corporal' }).click();
+      await page.locator('.body-plot svg').click();
+      await page.selectOption('#history-metric', 'fat');
+      await page.locator('.chart-point-fat').first().waitFor();
+      await page.selectOption('#history-metric', 'weight');
+      await page.locator('.history-data summary').click();
+      await page.locator('[data-reading]').first().click();
+      await action('profile-settings');
+      await check('settings/alimentacion', '#profile-form');
+      db.prepare(`INSERT INTO token_usage(id,user_id,date,source,status,total_tokens,created_at)
+        SELECT 'fixture',id,?,'food','completed',125,? FROM users WHERE username='bobby'`).run(today(),new Date().toISOString());
+      await go('statistics');
+      await page.click('[data-statistics-user=bobby]');
+      await page.locator('#statistics-all').click();
+      await page.locator('[data-statistics-user=bobby]').waitFor();
+    });
+  }
   await t.test('login restores authorized routes and rejects restricted ones', async () => {
     await go('settings');
     await page.locator('[data-settings-section=sistema]').click();
     await page.locator('[data-action=logout]').click();
     await page.locator('#auth-form').waitFor();
     assert.equal(new URL(page.url()).hash, '');
-    await page.goto('/#/history/body');
+    await page.goto(entry + '#/history/body');
     await page.fill('#username', 'bobby');
     await page.fill('#password', password);
     await page.click('#auth-form [type=submit]');
     await check('history/body', '.body-plot');
     for (const route of ['chat', 'statistics', 'unknown', 'day/2026-02-31']) {
-      await page.goto('/#/' + route);
+      await page.goto(entry + '#/' + route);
       await check('day', '#day-date');
     }
   });

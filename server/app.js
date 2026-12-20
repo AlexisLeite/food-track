@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { installBody } from './body.js';
 import { createPeriodicFood } from './periodic-food.js';
 import { insertMealCopy, mealSnapshot } from './meal-copy.js';
@@ -195,18 +194,6 @@ export async function createApplication({
     req.sessionHash = hash(token);
     withTokenTracking(tokenStore(user.id), next);
   });
-  if (origin === 'https://dcomida.gim.uy') {
-    app.get('/api/preview', async (req, res) => {
-      if (!/^[a-f0-9-]{36}$/i.test(req.user.id)) return res.sendStatus(404);
-      try {
-        const file = path.join(dataDir, 'preview', req.user.id + '.json');
-        res.type('json').send(await readFile(file));
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
-        res.sendStatus(404);
-      }
-    });
-  }
   app.get('/api/statistics', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!canViewStatistics(req.user)) throw fail(403, 'No tenés autorización para ver estas estadísticas.');
