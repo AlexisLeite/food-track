@@ -38,7 +38,7 @@ El servidor escucha en `127.0.0.1:3086`. Configurar `APP_ORIGIN` con el origen e
 - Checkout: `/repos/foodtrack`.
 - Base: PostgreSQL `foodtrack`, instancia `18/main`, puerto 5432; acceso mediante Prisma 7.
 - Fotos y audios: `/mnt/scraper-db/food-track/`; `DATA_DIR` conserva respaldos y colas locales de archivos.
-- Cloudflare Tunnel: ingress de `caloria.uy` y `comida.gim.uy` (redirección 308 a CalorIA para GET y HEAD) a `http://127.0.0.1:3086` en `/etc/cloudflared/config.yml`.
+- Cloudflare Tunnel: ingress de `caloria.uy` y `comida.gim.uy` (ambos sirven CalorIA sin redirección) a `http://127.0.0.1:3086` en `/etc/cloudflared/config.yml`.
 - DNS: CNAME hacia el túnel existente. Los ingress anteriores se conservan.
 
 ```sh

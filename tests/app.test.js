@@ -943,7 +943,7 @@ test('historical profiles retain their 1200 cap and new profiles default to ten 
   assert.equal(redistributed.limited, false);
 });
 
-test('CalorIA redirects legacy navigation and keeps the canonical login and manifest accessible', async t => {
+test('CalorIA serves both production hosts directly and checks the origin per host', async t => {
   const dataDir = await mkdtemp(join(tmpdir(), 'caloria-domain-'));
   const { app, db } = await createApplication({ dataDir, origin: 'https://caloria.uy' });
   const server = app.listen(0, '127.0.0.1');
@@ -954,21 +954,24 @@ test('CalorIA redirects legacy navigation and keeps the canonical login and mani
   });
   await new Promise(resolve => server.once('listening', resolve));
   const { request } = await import('node:http');
-  const get = (host, path, method = 'GET') => new Promise((resolve, reject) => {
-    request({ hostname: '127.0.0.1', port: server.address().port, headers: { host }, path, method }, res => {
+  const get = (host, path, method = 'GET', origin = 'https://' + host) => new Promise((resolve, reject) => {
+    request({ hostname: '127.0.0.1', port: server.address().port, headers: { host, origin, 'X-Foodtrack': '1' }, path, method }, res => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', chunk => { body += chunk; });
       res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body }));
     }).on('error', reject).end();
   });
-  for (const method of ['GET', 'HEAD']) {
-    const response = await get('comida.gim.uy', '/diario?dia=2026-12-20', method);
-    assert.equal(response.status, 308);
-    assert.equal(response.location, 'https://caloria.uy/diario?dia=2026-12-20');
+  for (const host of ['comida.gim.uy', 'caloria.uy']) {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await get(host, '/?dia=2026-12-20', method);
+      assert.equal(response.status, 200);
+      assert.equal(response.location, undefined);
+      if (method === 'GET') assert.match(response.body, /<title>CalorIA<\/title>/);
+    }
+    assert.equal(JSON.parse((await get(host, '/comida.webmanifest')).body).name, 'CalorIA');
+    assert.equal((await get(host, '/api/login', 'POST')).status, 400);
   }
-  assert.equal((await get('COMIDA.gim.uy:443', '/')).location, 'https://caloria.uy/');
-  assert.equal((await get('comida.gim.uy', '/api/login', 'POST')).status, 403);
-  assert.match((await get('caloria.uy', '/')).body, /<title>CalorIA<\/title>/);
-  assert.equal(JSON.parse((await get('caloria.uy', '/comida.webmanifest')).body).name, 'CalorIA');
+  assert.equal((await get('comida.gim.uy', '/api/login', 'POST', 'https://caloria.uy')).status, 403);
+  assert.equal((await get('caloria.uy', '/api/login', 'POST', 'https://comida.gim.uy')).status, 403);
 });
