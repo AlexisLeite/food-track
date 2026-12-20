@@ -154,6 +154,15 @@ async function api(url, options = {}) {
   return data;
 }
 
+function navigationSections() {
+  const sections = [['day', 'Comida']];
+  if (user.profile?.expenditureMode === 'workouts') sections.push(['workouts', 'Entrenamientos']);
+  sections.push(['history', 'Historia'], ['settings', 'Configuración']);
+  if (user.canChat) sections.push(['chat', 'Asistente']);
+  if (user.canViewStatistics) sections.push(['statistics', 'Estadísticas']);
+  return sections;
+}
+
 function header(title = 'Comida') {
   const icons = {
     day: '<path d="M5 3v6a3 3 0 0 0 6 0V3M8 3v18M18 3c-2 3-3 6-3 9h5M20 3v18"/>',
@@ -163,7 +172,7 @@ function header(title = 'Comida') {
     chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
     settings: '<path d="M4 7h7M15 7h5M4 17h2M10 17h10"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
   };
-  const sections = [['day', 'Comida'], ...(user.profile?.expenditureMode === 'workouts' ? [['workouts', 'Entrenamientos']] : []), ['history', 'Historia'], ['settings', 'Configuración'], ...(user.canChat ? [['chat', 'Asistente']] : []), ...(user.canViewStatistics ? [['statistics', 'Estadísticas']] : [])];
+  const sections = navigationSections();
   return `<header class="app-header"><h1 class="sr-only">${title}</h1>
     <nav class="bottom-nav${user.canChat ? ' has-assistant' : ''}${user.profile?.expenditureMode === 'workouts' ? ' has-workouts' : ''}" aria-label="Secciones" data-sections="${sections.length}">${sections.map(([section, label]) => `<button type="button" class="bottom-nav-button" data-action="${section}" aria-label="${label}" title="${label}" ${view === section ? 'aria-current="page"' : ''} ${!user.profile && section !== 'settings' ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[section]}</svg></button>`).join('')}</nav>
   </header>`;
@@ -200,7 +209,59 @@ function animatePanel(snapshot, direction, selector = '.view-panel') {
   transitionAnimations = [outgoing, incoming];
   return Promise.allSettled(transitionAnimations.map(a => a.finished)).then(() => { snapshot.remove(); if (transitionAnimations[0] === outgoing) { transitionAnimations = []; root.classList.remove('transitioning'); } });
 }
-async function switchView(next, date = currentDate) {
+function syncRoute(replace = false) {
+  let path = view;
+  if (view === 'day' && currentDate !== localDate()) path += '/' + currentDate;
+  if (view === 'workouts' && workoutDate !== localDate()) path += '/' + workoutDate;
+  if (view === 'history' && bodySelected) path += '/body';
+  if (view === 'settings') path += '/' + settingsSection;
+  if (view === 'statistics') {
+    if (statisticsUsername) path += '/' + encodeURIComponent(statisticsUsername);
+    if (statisticsDays !== 7) path += '?days=' + statisticsDays;
+  }
+  const hash = '#/' + path;
+  if (location.hash === hash) return;
+  if (replace) history.replaceState(null, '', hash);
+  else history.pushState(null, '', hash);
+}
+
+function restoreRoute() {
+  if (!user) return;
+  const [path, query] = location.hash.slice(1).split('?');
+  const [, section, detail] = path.split('/');
+  let next = navigationSections().some(([id]) => id === section) ? section : 'day';
+  if (!user.profile) next = 'settings';
+
+  let date = localDate();
+  if (next === 'day' || next === 'workouts') {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(detail) && Number.isFinite(Date.parse(detail))
+        && new Date(detail).toISOString().slice(0, 10) === detail) date = detail;
+    if (next === 'workouts') workoutDate = date > localDate() ? localDate() : date;
+  }
+  if (next === 'history') bodySelected = detail === 'body';
+  if (next === 'settings') {
+    const tab = settingsSections.some(([id]) => id === detail) ? detail : 'alimentacion';
+    if (view === 'settings' && root.querySelector('.settings-nav')) {
+      selectSettingsSection(tab);
+      syncRoute(true);
+      return;
+    }
+    settingsSection = tab;
+  }
+  if (next === 'statistics') {
+    statisticsUsername = detail && /^[a-zA-Z0-9_.-]{3,32}$/.test(detail) ? detail : '';
+    const days = Number(new URLSearchParams(query).get('days'));
+    statisticsDays = [7, 30, 90].includes(days) ? days : 7;
+  }
+  return switchView(next, date, true);
+}
+
+window.addEventListener('popstate', () => {
+  if (dialog.open) void closeModal();
+  void restoreRoute();
+});
+
+async function switchView(next, date = currentDate, replace = false) {
   if (!user?.profile && next !== 'settings') return;
   if (next === 'chat' && !user?.canChat) return;
   if (next === 'statistics' && !user?.canViewStatistics) return;
@@ -214,6 +275,7 @@ async function switchView(next, date = currentDate) {
   }
   if (next === 'history') { historyData = sectionCache.peek(`/api/history?days=${historyRange}&end=${historyEnd}`) || null; historyError = ''; }
   view = next; render();
+  syncRoute(replace);
   if (next === 'day') mobileActivity.refresh();
   const order = ['day', 'workouts', 'history', 'settings', 'chat', 'statistics'];
   const motion = previous !== next ? animatePanel(snapshot, order.indexOf(next) > order.indexOf(previous) ? 1 : -1) : Promise.resolve();
@@ -241,6 +303,7 @@ async function changeDay(date, force = false) {
   const identity = user?.id, previous = currentDate, snapshot = snapshotPanel('.day-panel');
   const cached = sectionCache.peek(`/api/day?date=${date}`);
   currentDate = date; meals = cached?.meals || []; week = cached?.week || null; loadingDay = !cached; dayError = ''; render();
+  syncRoute();
   const motion = previous !== date ? animatePanel(snapshot, date > previous ? 1 : -1, '.day-panel') : Promise.resolve();
   root.setAttribute('aria-busy', 'true');
   try {
@@ -259,6 +322,7 @@ function switchHistoryTab() {
   const selector = '.history-panel';
   const snapshot = snapshotPanel(selector);
   bodySelected = !bodySelected;
+  syncRoute();
   renderHistory();
   animatePanel(snapshot, bodySelected ? 1 : -1, selector);
 }
@@ -310,10 +374,10 @@ function renderStatistics() {
   const dateText = date => new Intl.DateTimeFormat('es-UY',{day:'numeric',month:'short'}).format(new Date(`${date}T12:00:00`));
   root.innerHTML = `${header('Estadísticas')}<div class="view-panel statistics-view"><h2>${statisticsUsername ? `Consumo de ${esc(statisticsUsername)}` : 'Consumo semanal estimado'}</h2>${statisticsUsername ? '<button type="button" class="text" id="statistics-all">← Ver todos los usuarios</button>' : ''}<div class="history-controls"><div><label for="statistics-period">Período</label><select id="statistics-period">${[7,30,90].map(days => `<option value="${days}" ${statisticsDays === days ? 'selected' : ''}>Últimos ${days} días</option>`).join('')}</select></div></div>${data ? `<div class="calories"><div class="daily-counter"><strong>${percent(data.totals.weeklyPercent)}</strong></div><small>de una cuota semanal · últimos ${statisticsDays} días</small></div><h2>Los 10 usuarios que más consumen</h2><div class="statistics-ranking">${data.topUsers.length ? data.topUsers.map((u,index) => `<button type="button" class="statistics-user" data-statistics-user="${esc(u.username)}" aria-pressed="${u.username === statisticsUsername}" aria-label="Ver consumo por día de ${esc(u.username)}"><span>${index+1}. ${esc(u.username)}</span><strong>${percent(u.weeklyPercent)}</strong></button>`).join('') : '<p class="empty">Todavía no hay consumo registrado.</p>'}</div><h2>Consumo por día${statisticsUsername ? ` · ${esc(statisticsUsername)}` : ''}</h2><div class="statistics-table"><table><thead><tr><th scope="col">Día</th><th scope="col">Cuota semanal</th><th scope="col">Tokens</th></tr></thead><tbody>${data.daily.slice().reverse().map(day => `<tr><th scope="row">${dateText(day.date)}</th><td>${percent(day.weeklyPercent)}${day.unreported ? ' *' : ''}</td><td>${fmt(day.total)}</td></tr>`).join('')}</tbody></table></div>${data.totals.unreported ? `<p class="hint">* ${fmt(data.totals.unreported)} ejecuciones sin conteo informado. Sus tokens no se estiman ni se suman como cero.</p>` : ''}<p class="hint">Registro desde ${dateText(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Montevideo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(data.startedAt)))}. Días según la hora de Uruguay. El ranking usa el mismo período. Los porcentajes de cada día se suman.</p><p class="hint">Estimación de Foodtrack sobre una cuota de Pro US$200, ponderada por entrada, caché, salida, modelo y velocidad. No representa el saldo global de tu cuenta. En períodos mayores a 7 días puede superar el 100 %.</p>` : statisticsError ? `<p class="error">${esc(statisticsError)}</p><button class="text" data-action="statistics">Reintentar</button>` : '<p class="empty" role="status">Cargando estadísticas…</p>'}</div>`;
   syncDock();
-  const selectStatisticsUser = async username => { statisticsUsername = username; statisticsError = ''; renderStatistics(); await loadStatistics(); };
+  const selectStatisticsUser = async username => { statisticsUsername = username; syncRoute(); statisticsError = ''; renderStatistics(); await loadStatistics(); };
   root.querySelectorAll('[data-statistics-user]').forEach(button => { button.onclick = () => selectStatisticsUser(button.dataset.statisticsUser); });
   const allUsers = root.querySelector('#statistics-all'); if (allUsers) allUsers.onclick = () => selectStatisticsUser('');
-  document.querySelector('#statistics-period').onchange = async e => { statisticsDays = Number(e.target.value); statisticsError = ''; renderStatistics(); await loadStatistics(); };
+  document.querySelector('#statistics-period').onchange = async e => { statisticsDays = Number(e.target.value); syncRoute(true); statisticsError = ''; renderStatistics(); await loadStatistics(); };
 }
 async function loadStatistics(motion = Promise.resolve()) {
   const identity = user.id, request = ++statisticsRequest, days = statisticsDays, username = statisticsUsername;
@@ -343,7 +407,7 @@ function renderAuth() {
   document.querySelector('#auth-form').onsubmit = async e => {
     e.preventDefault(); const form = e.currentTarget, button = form.querySelector('[type=submit]'); button.disabled = true;
     const error = document.querySelector('#auth-error'); error.hidden = true;
-    try { const data = await api(`/api/${authMode}`, { method: 'POST', body: Object.fromEntries(new FormData(form)) }); user = data.user; view = user.profile ? 'day' : 'settings'; currentDate = localDate(); meals = []; week = null; render(); if (user.profile) await loadDay(); }
+    try { const data = await api(`/api/${authMode}`, { method: 'POST', body: Object.fromEntries(new FormData(form)) }); user = data.user; currentDate = localDate(); meals = []; week = null; await restoreRoute(); }
     catch (e) { error.textContent = e.message; error.hidden = false; button.disabled = false; }
   };
 }
@@ -474,6 +538,7 @@ async function changeWorkoutDay(date, force = false) {
   if (!date || date > localDate() || (date === workoutDate && !force)) return;
   const previous = workoutDate, snapshot = snapshotPanel('.day-panel');
   workoutDate = date; workoutError = ''; renderWorkouts();
+  syncRoute();
   const motion = previous !== date ? animatePanel(snapshot, date > previous ? 1 : -1, '.day-panel') : Promise.resolve();
   await loadWorkouts(motion);
 }
@@ -575,6 +640,7 @@ function selectSettingsSection(section, animate = false) {
   const selector = '[data-settings-panel]:not([hidden])';
   const snapshot = animate && previous !== section ? snapshotPanel(selector) : null;
   settingsSection = section === 'conexiones' && !mobileActivity.state().bridge ? 'alimentacion' : section;
+  if (animate) syncRoute();
   for (const button of root.querySelectorAll('.settings-nav button')) {
     button.setAttribute('aria-pressed', String(button.dataset.settingsSection === settingsSection));
   }
@@ -1160,6 +1226,7 @@ document.addEventListener('click', async e => {
         button.disabled = true;
         try {
           await api('/api/logout', { method: 'POST' });
+          history.replaceState(null, '', location.pathname + location.search);
           user = null;
           statistics = null; statisticsUsername = ''; statisticsError = ''; statisticsRequest++;
           workoutsData = null; workoutDate = localDate();
@@ -1183,7 +1250,7 @@ document.addEventListener('click', async e => {
   } catch (e) { toast(e.message, true); }
 });
 (async () => {
-  try { const data = await api('/api/me'); user = data.user; currentDate = data.today; view = user.profile ? 'day' : 'settings'; if (user.profile) await loadDay(); else render(); }
+  try { const data = await api('/api/me'); user = data.user; currentDate = data.today; await restoreRoute(); }
   catch (error) {
     render();
     // A missing or expired session is the normal path to the login screen.
