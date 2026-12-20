@@ -1,10 +1,16 @@
+import { access } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { startReminders } from './reminders.js';
 import { startPeriodicFoodWorker } from './periodic-food.js';
 import { codexServer } from './codex-server.js';
 import { createApplication } from './app.js';
 import { startAudioArchiveWorker } from './audio-archive.js';
 import { resolve } from 'node:path';
-const { app, db, photoStorage, periodicFood, extractionQueue } = await createApplication();
+process.env.NODE_ENV ??= 'production';
+const publicDir = process.env.NODE_ENV === 'production'
+  ? fileURLToPath(new URL('../dist/web/', import.meta.url)) : undefined;
+if (publicDir) await access(resolve(publicDir, 'index.html'));
+const { app, db, photoStorage, periodicFood, extractionQueue } = await createApplication({ publicDir });
 codexServer.start().catch(() => {}); // Background retries keep the app available during Codex outages.
 const stopAudioArchive = startAudioArchiveWorker(resolve(process.env.DATA_DIR || 'data'));
 const stopPhotos = photoStorage.start();

@@ -1,0 +1,436 @@
+@font-face {
+  font-family: DM;
+  src: url(./dm-sans.woff2);
+  font-weight: 100 1000;
+  font-display: swap;
+}
+:root {
+  font-family: DM, system-ui, sans-serif;
+  --accent: var(--ink);
+  --tint: var(--subtle);
+  --gold: var(--daily-line);
+}
+#app {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+h1,
+h2,
+h3,
+figcaption {
+  letter-spacing: -0.035em;
+}
+button,
+input,
+select,
+textarea {
+  border-radius: 11px;
+}
+button {
+  font-weight: 570;
+}
+button.primary {
+  font-weight: 720;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:is(input, select, textarea):focus,
+.assistant-composer textarea:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--ink) 62%, var(--border));
+}
+@media (forced-colors: active) {
+  :is(input, select, textarea):focus,
+  .assistant-composer textarea:focus-visible {
+    border-color: Highlight;
+  }
+}
+.auth h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 34px;
+}
+.sprout {
+  display: inline-block;
+  width: 35px;
+  height: 17px;
+  background: var(--accent);
+  border-radius: 0 0 28px 28px;
+  position: relative;
+  margin-top: 10px;
+}
+.sprout:before,
+.sprout:after {
+  content: '';
+  position: absolute;
+  bottom: 20px;
+  left: 17px;
+  width: 15px;
+  height: 10px;
+  background: inherit;
+  border-radius: 100% 0;
+}
+.sprout:after {
+  left: 3px;
+  transform: scaleX(-1);
+  width: 12px;
+  height: 8px;
+}
+.environment {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 0 18px;
+}
+.auth .environment {
+  margin-bottom: 32px;
+}
+.daily-section .calories {
+  margin: 4px 0 18px;
+}
+.daily-counter {
+  line-height: 1.25;
+}
+.daily-counter strong {
+  font-weight: 710;
+  letter-spacing: -0.055em;
+}
+.weekly-counter {
+  font-size: 15px;
+  font-weight: 570;
+}
+.week-label {
+  color: var(--muted);
+  font-size: 13px;
+  margin-right: 3px;
+}
+.calorie-progress {
+  margin-top: 6px;
+}
+.calories small {
+  font-size: 12px;
+}
+.macro-summary {
+  margin-bottom: 20px;
+  gap: 4px;
+}
+.nutrient dt {
+  font-weight: 580;
+  color: var(--secondary);
+}
+.nutrient dt:before {
+  display: inline-block;
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin: 0 5px 2px 0;
+}
+.nutrient.fat dt:before {
+  background: var(--gold);
+}
+.nutrient.carbs dt:before {
+  background: var(--chart-target);
+}
+.macro-summary dd {
+  margin-top: 2px;
+  line-height: 1.25;
+}
+.macro-summary strong {
+  font-weight: 680;
+}
+.daily-section .capture,
+.describe-button {
+  min-height: 46px;
+}
+.describe-button {
+  margin-top: 8px;
+  background: var(--subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 6px;
+  font-size: 15px;
+}
+.describe-button small {
+  font-size: 12px;
+  font-weight: 450;
+}
+.meals {
+  margin-top: 14px;
+}
+.meal {
+  gap: 11px;
+  padding: 13px 0;
+}
+.meal .name,
+.option strong,
+.option small {
+  overflow-wrap: anywhere;
+}
+.meal .name strong,
+.option strong,
+.meal .kcal,
+.option .kcal {
+  font-weight: 670;
+}
+.meal .name small {
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+.meal .kcal {
+  text-align: right;
+  align-self: flex-start;
+}
+.meal .variants,
+.variant-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--accent);
+  margin-top: 4px;
+}
+.variant-label {
+  margin: 0 0 4px;
+}
+.meal img,
+.text-meal-icon {
+  border: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+}
+.text-meal-icon {
+  background: var(--tint);
+  color: var(--accent);
+}
+.record-symbol {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+dialog {
+  border-radius: 20px;
+  border-color: var(--divider);
+}
+dialog::backdrop {
+  background: #0009;
+  backdrop-filter: blur(4px);
+}
+.dialog-head {
+  border-bottom: 1px solid var(--divider);
+}
+.dialog-head h2 {
+  font-size: 19px;
+}
+.option.chosen {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.option .option-macros {
+  font-weight: 580;
+}
+.option .kcal {
+  font-variant-numeric: tabular-nums;
+}
+.voice-control .composer-action {
+  width: 52px;
+  height: 52px;
+  border-radius: 17px;
+}
+.input-options {
+  gap: 6px;
+}
+.voice-status {
+  font-size: 12px;
+}
+.section-tabs {
+  gap: 2px;
+  margin-bottom: 18px;
+}
+.section-tabs button {
+  min-height: 44px;
+  border-radius: 8px;
+}
+.section-tabs [aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: transparent;
+  font-weight: 710;
+}
+.settings-view .settings-title {
+  margin: 0 0 4px;
+}
+.settings-card h3,
+.assistant-header svg {
+  color: var(--accent);
+}
+.settings-card .field label,
+.history-controls label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.settings-card .field input,
+.settings-card select,
+.history-controls input,
+.history-controls select {
+  background-color: var(--subtle);
+}
+.history-controls {
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.history-table-wrap td,
+.statistics-table td,
+.statistics-user strong {
+  font-variant-numeric: tabular-nums;
+}
+.statistics-user strong,
+.assistant-intro button:after {
+  color: var(--accent);
+  font-weight: 650;
+}
+.statistics-view .calories strong {
+  font-size: clamp(26px, 8vw, 36px);
+}
+.assistant-intro button {
+  background: var(--subtle);
+  padding: 13px;
+  min-height: 46px;
+  border-radius: 13px;
+}
+.assistant-intro button:after {
+  content: '↗';
+  float: right;
+  margin-left: 6px;
+}
+@media (max-width: 375px) {
+  #app {
+    padding-inline: 14px;
+  }
+  .describe-button {
+    gap: 3px 8px;
+  }
+  .daily-counter strong {
+    font-size: 30px;
+  }
+  .meal {
+    gap: 8px;
+  }
+  .meal img,
+  .text-meal-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .macro-summary dd span {
+    display: block;
+  }
+  .input-options .composer-action {
+    height: 44px;
+    width: 44px;
+  }
+  .nutrient dt {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition:
+      background-color 0.16s,
+      color 0.16s,
+      border-color 0.16s;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+  .history-chart svg,
+  .option.chosen {
+    animation: reveal 0.24s ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0.3;
+      transform: translateY(3px);
+    }
+  }
+}
+.reading-line {
+  stroke: var(--secondary);
+  stroke-dasharray: 2 4;
+  stroke-width: 1;
+}
+.history-chart svg:has(.reading-line) {
+  cursor: ew-resize;
+  touch-action: pan-y pinch-zoom;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.day-scrubber {
+  display: block;
+  accent-color: var(--accent);
+  margin: -12px 0 0;
+  padding: 0;
+  width: 100%;
+  min-height: 38px;
+}
+.daily-readout {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 14px;
+  color: var(--accent);
+  background: var(--tint);
+  border: 0;
+  min-height: 44px;
+}
+.daily-readout:after {
+  content: '›';
+  font-size: 20px;
+  line-height: 1;
+}
+.meal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: none;
+  margin: 12px 0 18px;
+}
+.meal-actions .repeat-control {
+  width: 100%;
+}
+.meal-actions > button {
+  flex: 1;
+  min-width: 115px;
+  font-size: 13px;
+  min-height: 44px;
+  padding: 6px;
+}
+.meal-actions .delete-meal-button {
+  color: var(--danger);
+  background: none;
+}
+.meal-actions .repeat-confirmation {
+  width: 100%;
+}
+.settings-view .settings-card .hint {
+  margin-block: 0;
+}
+@media (max-width: 360px) {
+  .daily-section .weekly-counter {
+    font-size: 13px;
+  }
+}

@@ -35,7 +35,7 @@ form[data-processing]>:not(.processing-state){display:none!important}
 .processing-state p{font-size:14px;margin:0;color:var(--muted)}
 @keyframes process-icon{0%,65%,100%{transform:scale(.94) translateY(0)}20%,35%{transform:scale(1.08) translateY(-2px)}}
 @keyframes process-link{0%,10%{transform:translateX(-105%)}40%,100%{transform:translateX(105%)}}
-.calorie-progress{margin-top:20px}.calorie-meter{display:block;width:100%;height:24px;overflow:visible}.calorie-track{fill:var(--surface);stroke:var(--border);stroke-width:.15}.calorie-fill{fill:var(--positive)}.calorie-overflow{fill:var(--negative)}.calorie-goal{fill:var(--ink)}.calorie-progress.unavailable{height:24px;padding-top:15px}.calorie-progress.unavailable .calorie-track{height:6px;background:var(--surface);border:1px solid var(--border);border-radius:3px}
+.calorie-progress{margin-top:20px}.calorie-meter{display:block;width:100%;height:24px;overflow:visible}.calorie-track{fill:var(--surface);stroke:var(--border);stroke-width:.15}.calorie-goal{fill:var(--ink)}.calorie-progress.unavailable{height:24px;padding-top:15px}.calorie-progress.unavailable .calorie-track{height:6px;background:var(--surface);border:1px solid var(--border);border-radius:3px}
 @media(prefers-reduced-motion:reduce){.processing-icon,.processing-link::after{animation:none}.processing-icon{opacity:1;transform:none}.processing-link::after{transform:none}}
 
 .date-nav .date-field{display:flex;align-items:center;justify-content:center;align-self:stretch;margin:0;min-height:48px}.date-nav .date-field span{line-height:1.4}.date-nav .icon{display:flex;align-items:center;justify-content:center;height:48px;line-height:1;padding:0 14px}

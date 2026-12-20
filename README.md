@@ -21,6 +21,8 @@ npm run db:migrate
 npm start
 ```
 
+Durante `npm ci` se genera la interfaz de producción en `dist/web`. El servidor usa esa carpeta por defecto. Después de editar la interfaz, ejecutá `npm run build:web` para regenerarla o `npm run dev` para trabajar sobre los archivos de `public`. Con Chromium instalado, `npm run test:web:production` ejecuta los recorridos del navegador contra la versión compilada.
+
 Para precargar el modelo de audio antes de recibir peticiones:
 
 ```sh

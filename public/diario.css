@@ -1,0 +1,478 @@
+@font-face {
+  font-family: Geist;
+  src: url('./geist.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+.journal .energy,
+.journal .nutrients {
+  font-family: Geist, DM, system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+#app:has(.journal) {
+  padding-top: 36px;
+}
+@media (max-width: 480px) {
+  #app:has(.journal) { padding-top: 24px; }
+}
+.journal .energy {
+  text-align: center;
+  margin: 34px auto 28px;
+  font-variant-numeric: tabular-nums;
+}
+.budget-day {
+  font-size: 19px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  font-weight: 550;
+}
+.budget-day b {
+  font-size: 42px;
+  line-height: 60px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.budget-day .unit {
+  font-size: 14px;
+  font-weight: 550;
+}
+.budget-week {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.budget-week b {
+  font-weight: 650;
+}
+.energy s {
+  color: var(--negative);
+  opacity: 0.8;
+}
+.energy .calorie-progress {
+  margin: 17px 0 0;
+}
+.energy small {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.nutrients {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 30px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.nutrients dt {
+  font-size: 13px;
+  font-weight: 600;
+}
+.nutrients dd {
+  margin: 5px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.nutrients dd > span {
+  white-space: nowrap;
+}
+.nutrients b {
+  font-size: 18px;
+  color: var(--ink);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.journal .capture,
+.journal .describe-button {
+  font-size: 16px;
+  min-height: 48px;
+  font-weight: 500;
+}
+.journal .describe-button {
+  margin-top: 11px;
+  background: transparent;
+}
+.journal .describe-button:hover {
+  background: var(--hover);
+}
+.journal .meal-window {
+  position: relative;
+  overflow: clip;
+  margin: 21px -10px 0;
+  padding-block: 4px;
+}
+.journal .meals {
+  position: relative;
+  display: flow-root;
+  margin: 0;
+}
+.journal .meal-ghost {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+.symbol {
+  width: 21px;
+  height: 21px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.food-row {
+  width: 100%;
+  padding: 12px 10px;
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  border-radius: 0;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.food-row:focus-visible { outline-offset: -2px; }
+.food-row img,
+.food-mark {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 11px;
+}
+.food-mark {
+  display: grid;
+  place-items: center;
+  background: var(--subtle);
+  color: var(--secondary);
+}
+.food-mark svg {
+  width: 18px;
+}
+.food-row strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.food-row small {
+  font-weight: 450;
+}
+#app-dock .bottom-nav-button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+@media (max-width: 360px) {
+  .budget-day b {
+    font-size: 35px;
+    line-height: 51px;
+  }
+  .budget-day {
+    font-size: 16px;
+  }
+  .budget-week {
+    font-size: 13px;
+  }
+  .nutrients dd > span {
+    display: block;
+  }
+  .food-row {
+    font-size: 14px;
+    gap: 12px;
+  }
+}
+
+#app-dock {
+  font-family: Arial, Helvetica, sans-serif;
+}
+#app-dock .date-field {
+  font-weight: 400;
+}
+#app-dock .bottom-nav-button:active {
+  transform: none;
+}
+.food-row strong {
+  font-weight: 500;
+}
+.food-row .portion-weight {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.journal button.budget-day {
+  display: block;
+  margin: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.budget-day[aria-pressed=true] .unit {
+  display:inline-block;
+  text-align:left;
+  line-height:1.1;
+  max-width:6em;
+  font-size:12px;
+}
+.food-row {
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+.food-row img { -webkit-user-drag:none; }
+.quick-meal .meal-actions {display:grid;grid-template-columns:1fr}
+
+.quick-meal button[data-action] {
+  min-height: 46px;
+  padding: 8px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 500;
+  color: inherit;
+}
+
+/* El dedo puede seguir apoyado cuando aparece el menú de la comida. */
+#meal-dialog:has(.quick-meal),
+#meal-dialog:has(.quick-meal) * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#description-form .input-options:not([hidden]) {
+  width: min(100%, 300px);
+  gap: 30px 12px;
+  padding: 0;
+}
+#description-form .input-options > .voice-control {
+  gap: 9px;
+  padding: 0;
+}
+#description-form .voice-status { margin: 0; }
+#custom-meal:not([hidden]) { display: grid; gap: 16px; }
+#custom-meal [data-back] { justify-self: start; }
+#custom-meal label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
+#custom-meal input { width: 100%; min-width: 0; font-size: 16px; }
+#custom-meal fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+#custom-meal legend { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+.custom-fields { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px; }
+@media (max-width: 400px) {
+  #custom-meal fieldset .custom-fields { grid-auto-flow: row; }
+  #custom-meal fieldset label { grid-template-columns: 1fr 1fr; align-items: center; }
+}
+#meal-dialog:has(#description-form:not([hidden]) [data-input-options]:not([hidden])) {
+  max-width: 320px;
+}
+
+.dialog-body:has(#description-form:not([hidden]) [data-input-options]:not([hidden])) {
+  padding: 42px clamp(22px, 8vw, 32px) 44px;
+}
+
+#meal-dialog.keyboard-visible {
+  position: fixed;
+  top: var(--editor-top);
+  bottom: auto;
+  margin-block: 0;
+  max-height: var(--editor-height);
+  overscroll-behavior: contain;
+}
+#meal-dialog textarea[data-meal-text] { font-size: 16px; }
+#meal-dialog.keyboard-visible textarea[data-meal-text] {
+  min-height: clamp(48px, calc(var(--editor-height) - 125px), 110px);
+}
+
+.history-options {
+  display: flow-root;
+}
+.history-options:where(:not(:focus-within)) {
+  overflow: clip;
+}
+
+/* Search occupies the visible viewport. Only the dialog body scrolls. */
+body:has(#meal-dialog[open]) #app-scroll { overflow: hidden; }
+#meal-dialog[open]:has(.meal-search:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: var(--editor-top, 0px);
+  bottom: auto;
+  height: var(--editor-height, 100dvh);
+  max-height: none;
+  margin-block: 0;
+  overflow: hidden;
+  border-block: none;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top);
+}
+@media (max-width: 480px) {
+  #meal-dialog[open]:has(.meal-search:not([hidden])) {
+    width: 100%;
+    max-width: none;
+    border: none;
+  }
+}
+#meal-dialog .dialog-body:has(.meal-search:not([hidden])) {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
+  min-height: 0;
+  padding-block: 0 max(20px, env(safe-area-inset-bottom));
+  scroll-padding-top: 78px;
+}
+#meal-dialog .meal-search:not([hidden]) { display: block; }
+.meal-search .search-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-block: 12px;
+  background: var(--surface);
+}
+.meal-search [data-search-status]:empty { display: none; }
+#meal-search-query { min-width: 0; font-size: 16px; }
+.meal-search [data-search-confirmation] { overflow-wrap: anywhere; }
+
+.workout-journal .budget-day { color: var(--positive); }
+.workout-journal .capture { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.workout-journal .workout-hint { margin: 12px auto 0; max-width: 34ch; text-align: center; text-wrap: balance; }
+.workout-settings { display: block; text-align: center; color: var(--ink); }
+.workout-row strong { font-family: Geist, DM, sans-serif; font-weight: 600; }
+.workout-row .portion-weight { white-space: normal; }
+
+/* Los paneles se desplazan dentro de la vista, sin mover la barra inferior. */
+#app:has(.history-panel, .settings-view, .statistics-view) {
+  padding-top: 32px;
+}
+#app .view-snapshot {
+  position: absolute;
+  pointer-events: none;
+}
+.history-panel, .settings-view, .statistics-view, .assistant-view {
+  min-width: 0;
+}
+:is(.history-panel, .settings-view, .statistics-view) :is(h2, h3, figcaption) {
+  font-weight: 680;
+  letter-spacing: -.025em;
+}
+:is(.history-panel, .settings-view, .statistics-view) :is(td, strong, input[type=number], .daily-readout) {
+  font-family: Geist, DM, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+:is(.history-panel, .settings-view, .statistics-view) :is(input, select, textarea) {
+  min-width: 0;
+  font-size: 16px;
+}
+:is(.settings-nav, .body-tabs) button[aria-pressed=true] {
+  font-weight: 680;
+}
+.settings-card .field, .history-controls > * {
+  min-width: 0;
+}
+.settings-card .field label, .history-controls label {
+  font-weight: 550;
+}
+.settings-view .settings-nav { margin-bottom: 32px; }
+.settings-view [data-settings-panel]:not([hidden]) {
+  display: grid;
+  gap: 40px;
+}
+.settings-view .settings-card {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+.settings-view .settings-card.stack { gap: 18px; }
+.settings-view .settings-card :is(h2, h3) {
+  margin: 0 0 4px;
+  font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: -.015em;
+}
+.settings-view #push-settings:empty { display: none; }
+#settings-sistema .field:has(#theme-select) { display: grid; gap: 18px; }
+#settings-sistema h3 label { font: inherit; margin: 0; color: inherit; }
+#settings-sistema #push-settings p { margin: 0; }
+#settings-sistema #push-settings .grid:has(button[hidden]) { grid-template-columns: 1fr; }
+#settings-sistema .usage-budget h2 { margin-bottom: 18px; }
+#settings-sistema .usage-budget-row { font-size: 16px; }
+#settings-sistema .account-identity { gap: 18px; }
+#settings-sistema .account-identity dd { margin-top: 5px; }
+#goal-progress { min-width: 0; }
+#goal-progress .day-scrubber,
+#goal-progress .daily-readout { display: none; }
+:is(.history-panel, .statistics-view) .history-table-wrap {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+#custom-workout [data-back] { justify-self: start; }
+#custom-workout :is(select, input) { font-size: 16px; margin-top: 6px; }
+#custom-workout label { margin: 0; }
+.account-identity { display: grid; gap: 14px; margin: 0; }
+.account-identity dt { color: var(--secondary); font-size: 14px; }
+.account-identity dd { margin: 2px 0 0; font-weight: 550; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  #app:has(.history-panel, .settings-view, .statistics-view) { padding-top: 24px; }
+}
+
+#settings-objetivo #estimate {
+  display: grid;
+  gap: 32px;
+  background: none;
+  padding: 0;
+  min-width: 0;
+}
+#estimate dl { display: grid; gap: 12px; margin: 0; }
+#estimate dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+#estimate dt, #estimate details { color: var(--muted); }
+#estimate dd {
+  margin: 0 0 0 auto;
+  text-align: right;
+  font: 550 16px/1.4 Geist, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#estimate dd small { font-size: 14px; font-weight: 450; }
+#estimate .plan-energy > div:first-child dt { color: var(--ink); font-weight: 550; }
+#estimate .plan-energy > div:first-child dd { font-size: 20px; font-weight: 650; }
+#estimate summary { cursor: pointer; }
+#estimate details p { margin: 14px 0 0; }
+
+#settings-objetivo .goal-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(165px, 1fr);
+  gap: 16px;
+}
+#settings-objetivo .goal-fields .field {
+  grid-column: auto;
+  max-width: none;
+}
+#settings-objetivo .goal-fields input {
+  max-width: none;
+  min-width: 0;
+  width: 100%;
+  height: 48px;
+}
+#settings-objetivo .goal-fields + .field small {
+  margin-top: 10px;
+  line-height: 1.5;
+}
+@media (max-width: 380px) {
+  #settings-objetivo .goal-fields { gap: 12px; }
+  #settings-objetivo .goal-fields label { font-size: 13px; }
+}
+@media (max-width: 335px) {
+  #settings-objetivo .goal-fields { grid-template-columns: minmax(0, 1fr); }
+}

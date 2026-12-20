@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
@@ -70,6 +71,8 @@ test('Foodtrack browser workflows', async (t) => {
   const { app, db, periodicFood } = await createApplication({
     dataDir,
     origin: baseURL,
+    publicDir: process.env.TEST_PRODUCTION_WEB === '1'
+      ? fileURLToPath(new URL('../../dist/web/', import.meta.url)) : undefined,
     requireEmail: true,
     push: { publicKey: 'browser-test-key' },
     sendRecovery: async (email, username, code) => deliveries.push({ email, username, code }),
@@ -113,6 +116,7 @@ test('Foodtrack browser workflows', async (t) => {
         height: 175,
         age: 30,
         weight: 80,
+        waist: 86,
         targetWeight: 75,
         gender: 'male',
         activity: 'moderate',
@@ -144,6 +148,7 @@ test('Foodtrack browser workflows', async (t) => {
   page.on('pageerror', (e) => errors.push(e.message));
   const go = (section) => page.locator(`.bottom-nav [data-action="${section}"]`).click();
   async function check(hash, selector) {
+    await page.waitForURL(url => url.hash === "#/" + hash);
     await page.locator(selector).waitFor();
     assert.equal(new URL(page.url()).hash, '#/' + hash);
   }
@@ -182,6 +187,10 @@ test('Foodtrack browser workflows', async (t) => {
     assert.equal(await page.locator('#email').count(), 0);
   }
   await page.goto('/');
+  if (process.env.TEST_PRODUCTION_WEB === '1') {
+    assert.match(await page.locator('script[type=module]').getAttribute('src'), /^\/app-[A-Z0-9]+\.js$/);
+    for (const url of ['/app.js', '/watch.js', '/prototipo/']) assert.equal((await api.get(url)).status(), 404);
+  }
   async function verifyEmail(email) {
     await page.locator('#email').waitFor();
     assert.equal((await api.get('/api/usage')).status(), 403);
@@ -204,12 +213,44 @@ test('Foodtrack browser workflows', async (t) => {
   await verifyEmail('alexis@example.com');
 
   await check('day', '#day-date');
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.equal(await page.locator('#app-dock').evaluate(el => el.offsetHeight), 93);
+    assert.equal(await page.locator('.energy').evaluate(el => el.getBoundingClientRect().top), width <= 480 ? 58 : 70);
+    assert.ok(await page.locator('#app-scroll').evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await page.locator('.bottom-nav-button').count(), 6);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator('script[src*="watch"]').count(), 0);
   const action = (name) => page.click(`[data-action="${name}"]`);
   async function describe(text) {
     await action('write-food');
     await page.fill('dialog textarea', text);
     await page.click('dialog button[type=submit]');
   }
+
+  await t.test('horizontal swipe changes day and reverse swipe restores it', async () => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const day = page.locator('#day-date');
+    const original = await day.inputValue();
+    for (const delta of [100, -100]) {
+      await page.locator('.daily-section').first().evaluate((node, dx) => {
+        const touch = (type, x) => {
+          const point = new Touch({ target: node, identifier: 1, clientX: x, clientY: 100 });
+          node.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true,
+            touches: type === 'touchend' ? [] : [point], changedTouches: [point] }));
+        };
+        touch('touchstart', 160);
+        touch('touchmove', 160 - dx / 3);
+        touch('touchmove', 160 + dx);
+        touch('touchend', 160 + dx);
+      }, delta);
+      const expected = delta > 0 ? dateOffset(original, -1) : original;
+      await page.waitForFunction(date => document.querySelector('#day-date')?.value === date, expected);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reload('day', '#day-date');
+  });
 
   await t.test('meal selection, search and repetition', async () => {
     await action('describe');
@@ -278,6 +319,78 @@ test('Foodtrack browser workflows', async (t) => {
   await page.locator('#day-date').fill(yesterday);
   await reload('day/' + yesterday, '#day-date');
   assert.equal(await page.inputValue('#day-date'), yesterday);
+  await t.test('custom meals save directly and animate entry and removal', async () => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await action('describe');
+    const buttons = page.locator('#description-form .voice-control button');
+    assert.equal(await buttons.count(), 5);
+    assert.equal(await buttons.locator('svg').count(), 5);
+    const positions = await buttons.evaluateAll(nodes => nodes.map(node => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top };
+    }));
+    assert.equal(positions[0].y, positions[1].y);
+    assert.equal(positions[2].y, positions[3].y);
+    assert.ok(positions[4].y > positions[3].y && positions[2].y > positions[0].y);
+    assert.equal(positions[4].x, positions[0].x);
+    await action('custom-meal');
+    await page.click('#custom-meal [data-back]');
+    await action('custom-meal');
+    const fields = { name: 'Yogur natural', calories: '122', protein: '10.5', fat: '4', carbs: '11', grams: '180' };
+    for (const [name, value] of Object.entries(fields)) await page.fill(`#custom-meal [name="${name}"]`, value);
+    await page.click('#custom-meal [type=submit]');
+    const row = page.locator('.food-row').filter({ hasText: 'Yogur natural' });
+    await row.waitFor();
+    assert.match(await row.innerText(), /180 g/);
+    const day = await (await api.get('/api/day?date=' + yesterday)).json();
+    assert.equal(day.total, 122);
+    assert.equal(day.macros.protein, 10.5);
+    await row.click();
+    page.once('dialog', dialog => dialog.accept());
+    await action('delete-meal');
+    await row.waitFor({ state: 'detached' });
+    await page.locator('.meal-ghost').waitFor({ state: 'detached' });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  });
+  await t.test('adjacent days render synchronously from the preload in both directions', async () => {
+    const dates = [dateOffset(yesterday, -1), today()];
+    const ready = dates.map(date => page.waitForResponse(r => r.url().endsWith('/api/day?date=' + date)));
+    await saveCoverage(true);
+    await page.reload();
+    await Promise.all(ready);
+    await page.waitForFunction(dates => dates.every(date =>
+      performance.getEntriesByType('resource').some(e => e.name.endsWith('/api/day?date=' + date))
+    ), dates);
+    const visited = await page.evaluate(() => ['prev', 'next', 'next', 'prev'].map(action => {
+      document.querySelector(`[data-action="${action}"]`).click();
+      return document.querySelector('#day-date').value;
+    }));
+    assert.deepEqual(visited, [dates[0], yesterday, dates[1], yesterday]);
+  });
+  await t.test('long press opens contextual actions', async () => {
+    assert.equal(await page.locator('.bottom-nav').evaluate(el => el.offsetHeight), 48);
+    await action('next');
+    await check('day', '#day-date');
+    await page.locator('[data-meal]').first().waitFor();
+    await action('describe');
+    await action('write-food');
+    await page.fill('dialog textarea', 'Prueba');
+    await action('close');
+    await page.locator('dialog').waitFor({ state: 'hidden' });
+    await page.locator('[data-meal]').first().scrollIntoViewIfNeeded();
+    await page.locator('[data-meal]').first().hover();
+    await page.mouse.down();
+    const actions = page.locator('.quick-meal button[data-action]');
+    await actions.first().waitFor();
+    assert.equal(await actions.evaluateAll(buttons => new Set(buttons.map(b => getComputedStyle(b).color)).size), 1);
+    assert.equal(await page.locator('.quick-meal svg').count(), 0);
+    assert.equal(await actions.first().evaluate(el => getComputedStyle(el).userSelect), 'none');
+    assert.equal(await actions.filter({ hasText: /Repetir desde hoy|Dejar de repetir/ }).isVisible(), true);
+    await page.mouse.up();
+    await action('close');
+    await page.goBack();
+    await check('day/' + yesterday, '#day-date');
+  });
   await go('workouts');
   await page.locator('#workout-date').fill(yesterday);
   await reload('workouts/' + yesterday, '#workout-date');
@@ -324,8 +437,19 @@ test('Foodtrack browser workflows', async (t) => {
   });
   await t.test('settings, password validation and browser navigation', async () => {
     await go('settings');
+    await page.click('[data-settings-section=objetivo]');
+    await page.locator('#goal-progress svg').waitFor();
+    await page.fill('#targetWeight', '85');
+    await page.getByText('Subir de peso', { exact: true }).waitFor();
+    await page.fill('#targetWeight', '75');
+    await page.getByText('Bajar de peso', { exact: true }).waitFor();
+    await page.goBack();
+    await check('settings/persona', '#settings-persona');
     await page.locator('[data-settings-section=sistema]').click();
     await reload('settings/sistema', '#settings-sistema');
+    assert.equal(await page.innerText('#account-email dd'), 'alexis@example.com');
+    await page.locator('.usage-budget-row').first().waitFor();
+    assert.equal(await page.locator('.usage-budget-row').count(), 4);
     const push = page.locator('#push-settings');
     await push.getByText('Permitir avisos').click();
     await push.getByText('Activados', { exact: true }).waitFor();
@@ -352,11 +476,11 @@ test('Foodtrack browser workflows', async (t) => {
     await page.click('#password-form button[type=submit]');
     await page.locator('#password-form').waitFor({ state: 'hidden' });
     await page.goBack();
-    await check('settings/alimentacion', '#settings-alimentacion');
+    await check('settings/persona', '#settings-persona');
     await page.goBack();
     await check('history/body', '.body-plot');
     await page.goForward();
-    await check('settings/alimentacion', '#settings-alimentacion');
+    await check('settings/persona', '#settings-persona');
   });
   await t.test('statistics and text and audio chat', async () => {
     await go('statistics');

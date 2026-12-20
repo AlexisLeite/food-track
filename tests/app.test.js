@@ -443,6 +443,18 @@ test('account isolation, persistent options, totals, retry and session revocatio
         description: ' '
       }
     })).status, 400);
+    const custom = body => request('/api/meals/custom', {
+      method: 'POST', cookie: a, body: { date: '2026-10-18', name: 'Tostada', calories: 100, ...body }
+    });
+    for (const invalid of [{ date: 'ayer' }, { name: ' ' }, { calories: -1 }, { grams: 0 },
+      { protein: 3 }, { protein: 0, carbs: -1, fat: 2 }]) {
+      assert.equal((await custom(invalid)).status, 400);
+    }
+    const manual = await custom({ grams: 40.5 });
+    assert.equal(manual.status, 201);
+    assert.equal(manual.body.meal.selected.portion, '40,5 g');
+    assert.equal(manual.body.meal.selected.protein, undefined);
+    await request('/api/meals/' + manual.body.meal.id, { method: 'DELETE', cookie: a });
     const textMeal = await request('/api/meals/describe', {
       method: 'POST',
       cookie: a,

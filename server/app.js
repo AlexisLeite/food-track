@@ -27,15 +27,16 @@ import { fileURLToPath } from 'node:url';
 import { calculateProfile, validDate, today, withMacroPlan } from './nutrition.js';
 import { analyzePhoto, analyzeDescription, validateAnalysis } from './codex.js';
 import { transcribeAudio } from './audio.js';
-import { summarizeMeals } from '../public/nutrition.js';
+import { hasMacros, summarizeMeals } from '../public/nutrition.js';
 import { buildHistory, dateOffset, buildWeek, weekRange, profileAt } from './history.js';
 const scrypt = promisify(scryptCallback);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (status, message) => Object.assign(new Error(message), {
   status
 });
-const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
+
 export async function createApplication({
+  publicDir = fileURLToPath(new URL('../public/', import.meta.url)),
   sendRecovery = brevoSender(),
   requireEmail = true,
   push = pushConfig(),
@@ -142,6 +143,7 @@ export async function createApplication({
     : ({
     id: user.id,
     username: user.username,
+    email: user.email ?? null,
     needsEmail: false,
     pushKey: push?.publicKey,
     theme: user.theme || 'dark',
@@ -605,6 +607,34 @@ export async function createApplication({
   });
   await installWorkouts(app, db, withSubmission, workoutAnalyzer, extractionQueue, limits);
   app.get('/api/extractions/:id', async (req, res) => res.json(await extractionQueue.read(req.params.id, req.user.id)));
+  app.post('/api/meals/custom', withSubmission(async (req, res) => {
+    if (!req.user.profile) throw fail(400, 'Guardá tu configuración antes de añadir comidas.');
+    const { date, name, calories, grams, protein, fat, carbs } = req.body || {};
+    if (!validDate(date)) throw fail(400, 'Fecha inválida.');
+    if (typeof name !== 'string' || !name.trim() || name.length > 120)
+      throw fail(400, 'Ingresá el nombre de la comida en hasta 120 caracteres.');
+    if (!Number.isInteger(calories) || calories < 0 || calories > 10000)
+      throw fail(400, 'Ingresá entre 0 y 10.000 kcal, sin decimales.');
+    if (grams !== undefined && (!Number.isFinite(grams) || grams <= 0 || grams > 10000))
+      throw fail(400, 'Ingresá un peso mayor a cero y de hasta 10.000 g.');
+    const macros = { protein, fat, carbs };
+    if (Object.values(macros).some(value => value !== undefined) && !hasMacros(macros))
+      throw fail(400, 'Completá los tres macronutrientes o dejalos en blanco.');
+    const selected = {
+      name: name.trim(), calories, ...macros,
+      portion: grams === undefined ? '1 porción' : String(grams).replace('.', ',') + ' g',
+      details: 'Registro personalizado'
+    };
+    const id = randomUUID();
+    await transaction(db, async () => {
+      await limits.take(req.user.id, 'food', `meal:${id}`);
+      await insertMealCopy(db, {
+        id, userId: req.user.id, date, photo: '',
+        snapshot: { selected, description: selected.name, analyses: [] }
+      });
+    });
+    res.status(201).json({ meal: await mealData(await db.prepare('SELECT * FROM meals WHERE id=?').get(id)) });
+  }));
   app.post('/api/meals/describe', withSubmission(async (req, res) => {
     if (!req.user.profile) throw fail(400, 'Guardá tu configuración antes de añadir comidas.');
     const {
