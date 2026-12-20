@@ -70,6 +70,28 @@ export async function installWorkouts(app, db, withSubmission, analyzer, queue, 
       profile: await getProfile(req.user.id, date)
     });
   });
+  app.post('/api/workouts/custom', withSubmission(async (req, res) => {
+    if (req.user.enable_codex_extraction !== 1) throw fail(403, 'No tenés autorización para usar esta función.');
+    const { date, type, minutes, calories } = req.body || {};
+    if (!validDate(date) || date > today()) throw fail(400, 'Elegí una fecha de hoy o anterior.');
+    if (typeof type !== 'string' || !type.trim() || type.length > 100) throw fail(400, 'Indicá el tipo de entrenamiento.');
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 720) throw fail(400, 'Indicá entre 1 y 720 minutos.');
+    if (!Number.isInteger(calories) || calories < 1 || calories > 10000) throw fail(400, 'Indicá entre 1 y 10.000 kcal.');
+    const profile = await getProfile(req.user.id, date);
+    if (profile?.expenditureMode !== 'workouts') throw fail(400, 'Elegí el perfil de gasto Por entrenamientos para esa fecha.');
+    const id = randomUUID();
+    const name = type.trim();
+    const estimate = {
+      custom: true, caloriesDeclared: true, calories, weight: profile.weight,
+      activities: [{ name, minutes, calories }], details: 'Entrenamiento personalizado'
+    };
+    await transaction(db, async () => {
+      await limits.take(req.user.id, 'workout', id);
+      await db.prepare('INSERT INTO workouts(id,user_id,date,description,estimate,confirmed,created_at) VALUES(?,?,?,?,?,1,?)')
+        .run(id, req.user.id, date, name, JSON.stringify(estimate), new Date().toISOString());
+    });
+    res.status(201).json({ workout: workoutData(await db.prepare('SELECT * FROM workouts WHERE id=?').get(id)) });
+  }));
   app.post('/api/workouts', withSubmission(async (req, res) => {
     if (req.user.enable_codex_extraction !== 1) throw fail(403, 'No tenés autorización para usar esta función. Contactá con el administrador.');
     const {
@@ -115,6 +137,7 @@ export async function installWorkouts(app, db, withSubmission, analyzer, queue, 
   app.post('/api/workouts/:id/analyze', withSubmission(async (req, res) => {
     const workout = await owned(req),
       instructions = req.body?.instructions;
+    if (JSON.parse(workout.estimate).custom) throw fail(400, 'Este entrenamiento tiene valores ingresados manualmente.');
     if (typeof instructions !== 'string' || !instructions.trim() || instructions.length > 1500) throw fail(400, 'Describí la aclaración en hasta 1500 caracteres.');
     const id = await queue.enqueue({
       userId: req.user.id,

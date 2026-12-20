@@ -1,3 +1,4 @@
+import { bindCustomWorkout } from './custom-workout.js';
 import { bindPush } from './push.js';
 import { collectEmail, recover } from './recovery.js';
 import { REQUEST_ERROR_MESSAGE } from './errors.js';
@@ -532,7 +533,7 @@ function renderWorkouts() {
     : 'Este día usa el perfil estimado. El nivel de actividad ya contempla los entrenamientos.';
   const entries = data?.workouts || [];
   const total = entries.reduce((sum, w) => sum + w.calories, 0);
-  root.innerHTML = `${header('Entrenamientos')}<div class="view-panel"><section class="daily-section" aria-label="Registro de entrenamientos">${dateSelectorMarkup({ date: workoutDate, today: localDate(), id: 'workout-date', max: localDate() })}<div class="day-panel"><div class="calories workout-total" aria-live="polite"><div class="daily-counter"><strong>${data ? `+${fmt(total)}` : workoutError ? '—' : '…'}</strong><span class="calorie-unit"> kcal</span></div><small>Gasto por entrenamientos</small></div>${data ? detailed ? '<button class="primary wide capture" data-action="describe-workout">Describir entrenamiento</button><p class="hint">Gasto adicional al mantenimiento base, sin contar el reposo.</p>' : `<p class="hint">${profileHint}</p><button class="wide" data-action="profile-settings">Configurar perfil de gasto</button>` : ''}<div class="meals">${!data ? workoutError ? `<p class="error">${esc(workoutError)}</p><button class="text" data-action="retry-workouts">Reintentar</button>` : '<p class="empty" role="status">Cargando…</p>' : entries.length ? entries.map(w => dailyRecordMarkup({ kind: 'workout', id: w.id, name: w.description, details: [w.confirmed ? w.estimate.activities.map(a => `${a.name}: ${fmt(a.minutes)} min`).join(' · ') : 'Pendiente de confirmar'], calories: w.confirmed ? w.calories : null })).join('') : '<p class="empty">Todavía no registraste entrenamientos.</p>'}</div></div></section></div>`;
+  root.innerHTML = `${header('Entrenamientos')}<div class="view-panel"><section class="daily-section" aria-label="Registro de entrenamientos">${dateSelectorMarkup({ date: workoutDate, today: localDate(), id: 'workout-date', max: localDate() })}<div class="day-panel"><div class="calories workout-total" aria-live="polite"><div class="daily-counter"><strong>${data ? `+${fmt(total)}` : workoutError ? '—' : '…'}</strong><span class="calorie-unit"> kcal</span></div><small>Gasto por entrenamientos</small></div>${data ? detailed ? '<button class="primary wide capture" data-action="describe-workout">Describir entrenamiento</button><p class="hint">Gasto adicional al mantenimiento base, sin contar el reposo.</p>' : `<p class="hint">${profileHint}</p><button class="wide" data-action="profile-settings">Configurar perfil de gasto</button>` : ''}<div class="meals">${!data ? workoutError ? `<p class="error">${esc(workoutError)}</p><button class="text" data-action="retry-workouts">Reintentar</button>` : '<p class="empty" role="status">Cargando…</p>' : entries.length ? entries.map(w => dailyRecordMarkup({ kind: 'workout', id: w.id, name: w.description, details: [w.confirmed ? w.estimate.custom ? `${fmt(w.estimate.activities[0].minutes)} min` : w.estimate.activities.map(a => `${a.name}: ${fmt(a.minutes)} min`).join(' · ') : 'Pendiente de confirmar'], calories: w.confirmed ? w.calories : null })).join('') : '<p class="empty">Todavía no registraste entrenamientos.</p>'}</div></div></section></div>`;
   syncDock();
   document.querySelector('#workout-date').onchange = e => { changeWorkoutDay(e.target.value).catch(error => toast(error.message, true)); };
   root.querySelectorAll('[data-workout]').forEach(button => { button.onclick = () => openWorkout(entries.find(w => w.id === button.dataset.workout)); });
@@ -569,6 +570,15 @@ function openWorkoutDescription() {
   dialog.innerHTML = `${modalHeader('Describir entrenamiento')}<div class="dialog-body"><p class="hint">Describí lo que hiciste. Si faltan datos, te proponemos tres opciones para elegir.</p><form id="workout-form">${voice.button()}</form></div>`;
   showModal();
   const form = document.querySelector('#workout-form');
+  const identity = user.id;
+  bindCustomWorkout(form, date, async (body, receipt, editor) => {
+    if (user?.id !== identity) return;
+    await api('/api/workouts/custom', { method: 'POST', body, headers: { 'X-Submission-ID': receipt } });
+    if (user?.id !== identity) return;
+    if (dialog.contains(editor)) await closeModal();
+    if (view === 'workouts') await loadWorkouts();
+    toast('Entrenamiento guardado');
+  });
   form.dataset.processingLabel = 'Estimando entrenamiento…';
   const text = form.querySelector('textarea'); text.placeholder = 'Describí el entrenamiento, su duración e intensidad…'; text.setAttribute('aria-label','Descripción del entrenamiento');
   voice.bind(form, (text, source)=>outbox.submit({kind:'workout',date,text,source}), blob=>outbox.submit({kind:'workout',date,blob,source:'audio'}));
@@ -576,12 +586,20 @@ function openWorkoutDescription() {
 function openWorkout(w) {
   if (!w) return;
   const options = w.estimate.options;
-  dialog.innerHTML = `${modalHeader('Entrenamiento')}<div class="dialog-body"><p>${esc(w.description)}</p>${options ? `<p class="hint">Elegí la opción que mejor representa tu entrenamiento.</p><div class="options">${options.map((option, index) => `<button type="button" class="option${w.confirmed && w.estimate.selectedIndex === index ? ' chosen' : ''}" data-workout-option="${index}" aria-pressed="${w.confirmed && w.estimate.selectedIndex === index}"><span class="option-label"><strong>${esc(option.name)}</strong><small>${esc(option.activities.map(a => `${a.name}: ${fmt(a.minutes)} min`).join(' · '))}</small><small>${esc(option.details)}</small></span><span class="kcal">${fmt(option.calories)} kcal</span></button>`).join('')}</div>` : `<div class="stack">${w.estimate.activities.map(a=>`<div><strong>${esc(a.name)}</strong><small class="workout-activity">${fmt(a.minutes)} min · ${fmt(a.met)} MET · ${fmt(a.calories)} kcal adicionales</small></div>`).join('')}<p>${fmt(w.estimate.calories)} kcal de gasto estimado</p><small>${esc(w.estimate.details)}</small>${!w.confirmed ? '<button class="primary wide" id="confirm-workout">Confirmar entrenamiento</button>' : '<small>Entrenamiento confirmado</small>'}</div>`}<small>${options?.[0]?.caloriesDeclared ? 'Calorías declaradas por vos.' : `Gasto adicional estimado, sin contar el reposo. Peso usado: ${fmt(w.estimate.weight)} kg.`}</small><form id="workout-clarification-form">${voice.button()}</form><div class="meal-actions"><button class="wide delete-meal-button" id="delete-workout">Eliminar entrenamiento</button></div></div>`;
+  dialog.innerHTML = w.estimate.custom
+    ? `${modalHeader('Entrenamiento personalizado')}<div class="dialog-body stack">
+      <strong>${esc(w.description)}</strong>
+      <p>${fmt(w.estimate.activities[0].minutes)} min · ${fmt(w.calories)} kcal</p>
+      <button class="wide delete-meal-button" id="delete-workout">Eliminar entrenamiento</button>
+    </div>`
+    : `${modalHeader('Entrenamiento')}<div class="dialog-body"><p>${esc(w.description)}</p>${options ? `<p class="hint">Elegí la opción que mejor representa tu entrenamiento.</p><div class="options">${options.map((option, index) => `<button type="button" class="option${w.confirmed && w.estimate.selectedIndex === index ? ' chosen' : ''}" data-workout-option="${index}" aria-pressed="${w.confirmed && w.estimate.selectedIndex === index}"><span class="option-label"><strong>${esc(option.name)}</strong><small>${esc(option.activities.map(a => `${a.name}: ${fmt(a.minutes)} min`).join(' · '))}</small><small>${esc(option.details)}</small></span><span class="kcal">${fmt(option.calories)} kcal</span></button>`).join('')}</div>` : `<div class="stack">${w.estimate.activities.map(a=>`<div><strong>${esc(a.name)}</strong><small class="workout-activity">${fmt(a.minutes)} min · ${fmt(a.met)} MET · ${fmt(a.calories)} kcal adicionales</small></div>`).join('')}<p>${fmt(w.estimate.calories)} kcal de gasto estimado</p><small>${esc(w.estimate.details)}</small>${!w.confirmed ? '<button class="primary wide" id="confirm-workout">Confirmar entrenamiento</button>' : '<small>Entrenamiento confirmado</small>'}</div>`}<small>${options?.[0]?.caloriesDeclared ? 'Calorías declaradas por vos.' : `Gasto adicional estimado, sin contar el reposo. Peso usado: ${fmt(w.estimate.weight)} kg.`}</small><form id="workout-clarification-form">${voice.button()}</form><div class="meal-actions"><button class="wide delete-meal-button" id="delete-workout">Eliminar entrenamiento</button></div></div>`;
   showModal();
-  const form = dialog.querySelector('#workout-clarification-form');
-  form.dataset.processingLabel = 'Reevaluando entrenamiento…';
-  const textarea = form.querySelector('textarea'); textarea.placeholder = 'Aclaraciones sobre el entrenamiento…';
-  voice.bind(form, (text, source) => outbox.submit({ kind: 'workout', workoutId: w.id, date: w.date, text, source }), blob => outbox.submit({ kind: 'workout', workoutId: w.id, date: w.date, blob, source: 'audio' }));
+  if (!w.estimate.custom) {
+    const form = dialog.querySelector('#workout-clarification-form');
+    form.dataset.processingLabel = 'Reevaluando entrenamiento…';
+    const textarea = form.querySelector('textarea'); textarea.placeholder = 'Aclaraciones sobre el entrenamiento…';
+    voice.bind(form, (text, source) => outbox.submit({ kind: 'workout', workoutId: w.id, date: w.date, text, source }), blob => outbox.submit({ kind: 'workout', workoutId: w.id, date: w.date, blob, source: 'audio' }));
+  }
   const buttons = [...dialog.querySelectorAll('[data-workout-option], #confirm-workout, #delete-workout')];
   for (const button of buttons) {
     button.onclick = async () => {
