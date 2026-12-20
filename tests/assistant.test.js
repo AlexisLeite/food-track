@@ -184,6 +184,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  if(msg.method==='thread/start'){
   if(msg.params.model!=='gpt-6-luna'||msg.params.ephemeral!==true||msg.params.serviceTier!=='default'||msg.params.config.web_search!=='live'||msg.params.config.features.fast_mode!==false||msg.params.config.features.code_mode_host!==true)process.exit(4);
   const instructions=msg.params.baseInstructions;
+  if(!instructions.includes('Si solo cambia la cantidad, repetí el nombre'))process.exit(7);
   if(instructions.length>1500||!instructions.includes('al menos 3 opciones')||!instructions.includes('búsqueda web'))process.exit(6);
   emit({id:msg.id,result:{thread:{id:'thread-test'}}});
  }

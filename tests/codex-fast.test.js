@@ -31,6 +31,8 @@ readline.createInterface({input:process.stdin}).on('line', line => {
   if(p.effort !== 'low' || p.serviceTier !== 'fast' || !threads.has(p.threadId) || p.model !== 'gpt-6.1-terra') process.exit(4);
   if(p.input[0].text.includes('No uses herramientas') || p.input[0].text.includes('No uses otras herramientas')) process.exit(5);
   const schema = p.outputSchema, workout = !!schema.properties.options?.items?.properties?.activities;
+  const mealTitles = ['Omelette de tres huevos chicos', 'Costilla de cuadril a la plancha, ensalada y puré de papas', 'Café con leche entera', 'Gramajo', 'repetí exactamente el mismo nombre'];
+  if (mealTitles.every(title => p.input[0].text.includes(title)) !== schema.required.includes('description')) process.exit(8);
   if(schema.required.includes('description')) {
    const alternatives=schema.properties.options.anyOf;
    if(alternatives?.length!==2 || alternatives[0].maxItems!==0 || alternatives[1].minItems!==3 || alternatives[1].maxItems!==5)process.exit(6);
