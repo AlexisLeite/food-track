@@ -78,7 +78,7 @@ test('account isolation, persistent options, totals, retry and session revocatio
     dataDir,
     analyzer,
     descriptionAnalyzer: async description => {
-      assert.equal(description, 'Dos huevos');
+      assert.equal(description, '250 calorías de omelete');
       return {
         description: 'Huevos',
         options: [{
@@ -448,12 +448,12 @@ test('account isolation, persistent options, totals, retry and session revocatio
       cookie: a,
       body: {
         date: '2026-10-18',
-        description: 'Dos huevos'
+        description: '250 calorías de omelete'
       }
     });
     assert.equal(textMeal.status, 201);
     assert.equal(textMeal.body.meal.photoUrl, null);
-    assert.equal(textMeal.body.meal.description, 'Dos huevos');
+    assert.equal(textMeal.body.meal.description, '250 calorías de omelete');
     const textId = textMeal.body.meal.id;
     assert.equal((await request(`/api/meals/${textId}/photo`, {
       cookie: a
@@ -469,6 +469,7 @@ test('account isolation, persistent options, totals, retry and session revocatio
       body: {}
     });
     assert.equal(textAnalysis.status, 200);
+    assert.equal(textAnalysis.body.meal.analyses[0].options[0].calories, 250);
     await request(`/api/meals/${textId}/selection`, {
       method: 'PUT',
       cookie: a,
@@ -485,7 +486,7 @@ test('account isolation, persistent options, totals, retry and session revocatio
       etag: history.etag
     })).status, 304);
     assert.equal(history.body.days.length, 7);
-    assert.equal(history.body.days.at(-1).actual.calories, 142);
+    assert.equal(history.body.days.at(-1).actual.calories, 250);
     assert.equal(history.body.days.at(-1).actual.protein, 12);
     const otherHistory = await request('/api/history?days=7&end=2026-10-18', {
       cookie: b
