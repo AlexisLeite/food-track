@@ -1,15 +1,11 @@
 // Keep the pointer, keyboard control and vertical marker on the same reading.
-export function bindChartReader(figure, { count, top, bottom, position, nearest, describe, activate }) {
+export function bindChartReader(figure, { count, top, bottom, position, nearest, describe, dateAt }) {
   const svg = figure.querySelector('svg');
   if (!svg || !count) return;
-  const selector = document.createElement('input');
-  selector.type = 'range';
-  selector.min = 0;
-  selector.max = count - 1;
-  selector.className = 'day-scrubber';
-  selector.setAttribute('aria-label', 'Explorar fechas');
-  const output = document.createElement('button');
-  output.type = 'button';
+  svg.setAttribute('tabindex', '0');
+  svg.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Home End');
+  const output = document.createElement(dateAt ? 'button' : 'output');
+  if (dateAt) output.type = 'button';
   output.className = 'daily-readout';
   const marker = document.createElementNS(svg.namespaceURI, 'line');
   marker.setAttribute('y1', top);
@@ -17,21 +13,27 @@ export function bindChartReader(figure, { count, top, bottom, position, nearest,
   marker.setAttribute('class', 'reading-line');
   marker.setAttribute('pointer-events', 'none');
   svg.append(marker);
-  figure.append(selector, output);
+  figure.append(output);
   let activeIndex = -1;
   function select(index) {
     if (index === activeIndex) return;
     activeIndex = index;
     const label = describe(index);
-    selector.value = index;
-    selector.setAttribute('aria-valuetext', label);
     output.textContent = label;
-    output.setAttribute('aria-label', label + '. ' + activate.label);
+    if (dateAt) {
+      output.dataset.historyDate = dateAt(index);
+      output.setAttribute('aria-label', label + '. Abrir diario');
+    }
     const x = position(index);
     marker.setAttribute('x1', x);
     marker.setAttribute('x2', x);
   }
-  output.onclick = () => activate.run(activeIndex, output);
+  svg.onkeydown = event => {
+    const keys = { ArrowLeft: activeIndex - 1, ArrowRight: activeIndex + 1, Home: 0, End: count - 1 };
+    if (!Object.hasOwn(keys, event.key)) return;
+    event.preventDefault();
+    select(Math.max(0, Math.min(count - 1, keys[event.key])));
+  };
   function selectAt(event) {
     const matrix = svg.getScreenCTM();
     if (!matrix) return;
@@ -56,7 +58,6 @@ export function bindChartReader(figure, { count, top, bottom, position, nearest,
   svg.onpointercancel = svg.onlostpointercapture = (event) => {
     if (event.pointerId === pointer) pointer = null;
   };
-  selector.oninput = () => select(selector.valueAsNumber);
   select(count - 1);
   return select;
 }

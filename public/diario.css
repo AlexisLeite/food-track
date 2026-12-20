@@ -407,7 +407,6 @@ body:has(#meal-dialog[open]) #app-scroll { overflow: hidden; }
 #settings-sistema .account-identity { gap: 18px; }
 #settings-sistema .account-identity dd { margin-top: 5px; }
 #goal-progress { min-width: 0; }
-#goal-progress .day-scrubber,
 #goal-progress .daily-readout { display: none; }
 :is(.history-panel, .statistics-view) .history-table-wrap {
   overflow-x: auto;

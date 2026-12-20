@@ -429,10 +429,24 @@ test('Foodtrack browser workflows', async (t) => {
     await go('history');
     await page.selectOption('#history-range', '90');
     await reload('history', '.history-chart');
+    assert.equal(await page.locator('.history-chart input[type=range]').count(), 0);
+    const chart = page.locator('.history-chart svg');
+    const link = page.locator('button.daily-readout');
+    const box = await chart.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 2, box.y + box.height / 2);
+    assert.equal(await link.getAttribute('data-history-date'), dateOffset(today(), -89));
+    await page.mouse.up();
+    await chart.press('End');
+    assert.equal(await link.getAttribute('data-history-date'), today());
     assert.equal(await page.inputValue('#history-range'), '90');
     await page.getByRole('button', { name: 'Evolución corporal' }).click();
     await page.selectOption('#history-range', '0');
     await reload('history/body', '.body-plot');
+    assert.equal(await page.locator('.body-plot input, .body-plot button, .body-plot a').count(), 0);
+    await page.locator('.body-plot svg').click();
+    assert.match(await page.innerText('.body-plot output'), /kg/);
     assert.equal(await page.inputValue('#history-range'), '0');
   });
   await t.test('settings, password validation and browser navigation', async () => {

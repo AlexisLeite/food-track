@@ -98,7 +98,7 @@ function chart(records, goals, start, end, metric, period) {
     ${grid}${guides}${dates}${target}${series('weight', left)}${series('fat', right)}</svg>`;
 }
 
-function bindMeasurements(figure, records, describe, label, run) {
+function bindMeasurements(figure, records, describe) {
   const plots = new Map();
   for (const point of figure.querySelectorAll('circle[data-index]')) {
     const index = Number(point.dataset.index);
@@ -130,8 +130,7 @@ function bindMeasurements(figure, records, describe, label, run) {
       previous = plots.get(indices[index]);
       previous.forEach(dot => dot.classList.add('chosen'));
       return describe(records[indices[index]]);
-    },
-    activate: { label, run: index => run(indices[index]) }
+    }
   });
   return { indices, select };
 }
@@ -160,8 +159,7 @@ export async function mountGoalProgress(host, api) {
         </div>
       </figure>`;
     bindMeasurements(host.querySelector('figure'), records,
-      row => shortDate(timestamp(row.at)) + ' · ' + row.at.slice(11) + ' · ' + format(row.weight, ' kg'),
-      'Ver evolución corporal', () => { location.hash = '#/history/body'; });
+      row => shortDate(timestamp(row.at)) + ' · ' + row.at.slice(11) + ' · ' + format(row.weight, ' kg'));
   } catch {
     host.innerHTML = '<button type="button">Reintentar cargar progreso</button>';
     host.querySelector('button').onclick = () => {
@@ -247,10 +245,7 @@ export function mountBody(container, { api, toast, userId }) {
         .join(' · ');
     }
     const figure = container.querySelector('.body-plot');
-    const { indices, select } = bindMeasurements(figure, records, describe, 'Ver medición', index => {
-      container.querySelector('.history-data').open = true;
-      container.querySelector(`[data-reading="${index}"]`).focus();
-    });
+    const { indices, select } = bindMeasurements(figure, records, describe);
     if (indices.length) detail.hidden = true;
     else detail.textContent = 'Registrá peso o cintura en Configuración.';
     for (const button of container.querySelectorAll('[data-reading]')) {

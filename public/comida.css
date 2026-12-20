@@ -377,15 +377,13 @@ dialog::backdrop {
   -webkit-user-select: none;
   user-select: none;
 }
-.day-scrubber {
+output.daily-readout {
   display: block;
-  accent-color: var(--accent);
-  margin: -12px 0 0;
-  padding: 0;
-  width: 100%;
-  min-height: 38px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
 }
-.daily-readout {
+button.daily-readout {
   width: 100%;
   display: flex;
   align-items: center;
@@ -397,7 +395,7 @@ dialog::backdrop {
   border: 0;
   min-height: 44px;
 }
-.daily-readout:after {
+button.daily-readout:after {
   content: '›';
   font-size: 20px;
   line-height: 1;

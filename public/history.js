@@ -180,6 +180,6 @@ export function bindDailyReadout(figure, days, metric) {
       const amount = Number.isFinite(value) ? fmt(value) + ' ' + unit : day.meals ? 'Sin datos' : 'Sin registro';
       return shortDate(day.date) + ' · ' + amount + (target ? ' / ' + fmt(target) + ' ' + unit : '');
     },
-    activate: { label: 'Abrir diario', run(index, button) { button.dataset.historyDate = days[index].date; } }
+    dateAt: index => days[index].date
   });
 }
