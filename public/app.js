@@ -1,3 +1,4 @@
+import { bindPush } from './push.js';
 import { collectEmail, recover } from './recovery.js';
 import { REQUEST_ERROR_MESSAGE } from './errors.js';
 import { usageBudgetMarkup } from './usage-budget.js?v=20261108-budget-1';
@@ -512,6 +513,7 @@ function renderDay() {
   root.querySelector('.calories').insertAdjacentHTML('beforeend',
     '<div id="device-activity" class="activity-summary" aria-live="polite" hidden></div>');
   renderActivity(mobileActivity.state());
+  bindPush(root.querySelector('.daily-section'), user, api);
   document.querySelector('#day-date').onchange = e => { changeDay(e.target.value).catch(e => toast(e.message, true)); };
   document.querySelector('#photo-input').onchange = reviewPhoto;
 }
@@ -768,6 +770,7 @@ function renderSettings() {
         </div>
         <button type="button" class="wide" data-action="change-password">Cambiar contraseña</button>
       </div>
+      <div id="push-settings"></div>
       <section id="usage-budget" class="settings-card usage-budget" aria-label="Presupuesto disponible" aria-live="polite">
         <h2>Presupuesto disponible</h2><p class="hint">Cargando…</p>
       </section>
@@ -784,6 +787,7 @@ function renderSettings() {
   syncDock();
   selectSettingsSection(settingsSection);
   renderActivity(mobileActivity.state());
+  bindPush(root.querySelector('#push-settings'), user, api, true);
   document.querySelector('#theme-select').onchange = async event => {
     const select = event.target, previous = user.theme || 'dark';
     select.disabled = true;

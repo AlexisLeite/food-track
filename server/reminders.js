@@ -1,3 +1,4 @@
+import { notifyDevices, pushConfig, pushSender } from './push.js';
 import { brevoSender } from './recovery.js';
 
 const clock = new Intl.DateTimeFormat('en-CA', {
@@ -5,10 +6,17 @@ const clock = new Intl.DateTimeFormat('en-CA', {
   hour: '2-digit', hourCycle: 'h23'
 });
 
-export async function sendReminders(db, send, now = new Date()) {
+export async function sendReminders(db, send, now = new Date(), push = null) {
   const { year, month, day, hour } = Object.fromEntries(clock.formatToParts(now).map(p => [p.type, p.value]));
   if (hour !== '21') return;
   const date = [year, month, day].join('-');
+  await Promise.all([
+    push && notifyDevices(db, push, date, now.getTime()),
+    send && emailReminders(db, send, date)
+  ]);
+}
+
+async function emailReminders(db, send, date) {
   const eligible = `email IS NOT NULL AND (reminder_date IS NULL OR reminder_date<?)
     AND NOT EXISTS (SELECT 1 FROM meals WHERE user_id=users.id AND date=?)`;
   const recipients = await db.prepare(`SELECT id,email FROM users WHERE ${eligible}`).all(date, date);
@@ -28,10 +36,11 @@ export async function sendReminders(db, send, now = new Date()) {
 
 export function startReminders(db) {
   const send = brevoSender();
-  if (!send || process.env.FOODTRACK_REMINDERS !== 'true') return async () => {};
+  const push = pushSender(pushConfig());
+  if ((!push && !send) || process.env.FOODTRACK_REMINDERS !== 'true') return async () => {};
   let active;
   function tick() {
-    active ??= sendReminders(db, send)
+    active ??= sendReminders(db, send, new Date(), push)
       .catch(() => console.error('Error al consultar recordatorios.'))
       .finally(() => { active = null; });
   }

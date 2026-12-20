@@ -24,6 +24,7 @@ export async function createApplication(options) {
   if (!db.prepare("PRAGMA table_info(users)").all().some(column => column.name === "email")) {
     db.exec(readFileSync(new URL('../../prisma/migrations/20261220120000_recovery/migration.sql', import.meta.url), 'utf8'));
   }
+  if (options.push) db.exec(readFileSync(new URL('../../prisma/migrations/20261220130000_push/migration.sql', import.meta.url), 'utf8'));
   await migrateCodexAccess(db, dataDir);
   await migrateProfileVersions(db, dataDir);
   await migrateCaloriePolicy(db, dataDir);

@@ -1,3 +1,4 @@
+import { installPush, pushConfig } from './push.js';
 import { brevoSender, installRecovery, installVerification } from './recovery.js';
 import { installBody } from './body.js';
 import { createPeriodicFood } from './periodic-food.js';
@@ -38,6 +39,7 @@ const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 export async function createApplication({
   sendRecovery = brevoSender(),
   requireEmail = true,
+  push = pushConfig(),
   database,
   databaseUrl = process.env.DATABASE_URL,
   dataDir = path.resolve(process.env.DATA_DIR || 'data'),
@@ -142,6 +144,7 @@ export async function createApplication({
     id: user.id,
     username: user.username,
     needsEmail: false,
+    pushKey: push?.publicKey,
     theme: user.theme || 'dark',
     canChat: user.enable_codex_extraction === 1,
     canViewStatistics: canViewStatistics(user),
@@ -225,6 +228,7 @@ export async function createApplication({
     user: publicUser(req.user),
     today: today()
   }));
+  installPush(app, db, fail, push);
   installVerification(app, db, authLimit, sendRecovery, fail);
   app.put('/api/password', authLimit, async (req, res) => {
     const {
