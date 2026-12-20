@@ -135,7 +135,7 @@ En el modal de una comida, «Repetir comida» permite elegir una fecha y copiar 
 
 El cambio entre los botones de grabar/escribir y el campo de texto usa una transición de 180 ms con desplazamiento, desvanecimiento y ajuste de altura, también al volver. Se conserva el borrador y se respeta reducir movimiento.
 
-Todas las extracciones (foto, descripción, reevaluación, completado de macros y entrenamiento) usan explícitamente `gpt-6.1-terra`, razonamiento `low` y modo rápido mediante `service_tier="fast"` y `features.fast_mode=true`, incluso al omitir la configuración global. Conservan los prompts y el archivo mínimo de instrucciones que usaba Sol. Referencia: https://learn.chatgpt.com/docs/agent-configuration/speed.
+Las comidas por foto o texto, las correcciones y el completado de macros usan `gpt-6-luna` en Fast, con razonamiento `none` y sin acceso web. Los entrenamientos mantienen `gpt-6.1-terra` en Fast con razonamiento `low` y búsqueda web.
 
 ## Logs de ejecución
 
@@ -195,9 +195,9 @@ Configuración incluye un modal para cambiar la contraseña con contraseña actu
 
 Comidas (foto, descripción y aclaraciones), estimaciones de entrenamientos y chat fijan explícitamente el razonamiento `low`. El chat usa GPT‑6 Luna; las extracciones conservan su modelo. Todas las solicitudes usan velocidad estándar, con Fast desactivado explícitamente.
 
-Los análisis de comidas y entrenamientos reemplazan las instrucciones generales de Codex mediante `baseInstructions` por hilo, leyendo `server/extraction-instructions.txt`. El archivo contiene instrucciones breves de estimación, formato y tratamiento de los datos del usuario. `project_doc_max_bytes=0` excluye instrucciones de AGENTS.md. Los prompts específicos y esquemas JSON de cada tarea se conservan; el chat mantiene sus propias instrucciones y búsqueda web.
+Las instrucciones por hilo se leen de `server/meal-instructions.txt` para comidas y de `server/extraction-instructions.txt` para entrenamientos. El modelo interpreta si una cifra corresponde a un ingrediente o al total de la comida. El servidor conserva los valores que devuelve para cada alternativa.
 
-La extracción desactiva agentes (`agents.enabled=false`), catálogo e instrucciones de skills, personalidad y herramientas ajenas a estimar. Permite búsqueda web en vivo, con prioridad al fabricante y la etiqueta de la variante vendida en Uruguay para productos de marca; incorpora la fuente en `details` y distingue información verificada de estimaciones. Las consultas no deben incluir datos personales. Los logs registran el inicio y final de las búsquedas sin guardar sus consultas. La imagen adjunta y el esquema de salida siguen enviándose normalmente. La configuración se aplica por hilo, sin modificar el Codex personal ni el asistente con búsqueda web. En una prueba con la misma descripción, la entrada pasó de 14.138 tokens originales a 10.106 con instrucciones mínimas y a 3.540 al desactivar esas funciones; es una medición puntual, no un consumo fijo por solicitud.
+Cada hilo desactiva agentes, skills y herramientas ajenas a la estimación. Los hilos de comidas desactivan también la búsqueda web y su proceso auxiliar. El chat y los entrenamientos conservan su configuración independiente.
 
 El chat reemplaza las instrucciones generales de Codex por `server/chat-instructions.txt`, con reglas breves para recomendaciones, privacidad y fuentes. Desactiva agentes y catálogo de skills, conservando búsqueda web en vivo, streaming, historial y contexto de la cuenta.
 

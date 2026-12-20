@@ -11,14 +11,17 @@ import { createApplication } from '../helpers/application.js';
 import { dateOffset } from '../../server/history.js';
 import { today } from '../../server/nutrition.js';
 
-const analyzeMeal = async () => ({
+const analyzeMeal = async (description, instructions) => ({
   description: 'Omelete',
   options: [
     {
       name: 'Omelete',
       portion: '2 huevos',
       details: 'Con aceite',
-      calories: 200,
+      calories: new Map([
+        ['250 calorías de omelete', 250], ['300 kcal', 300],
+        ['350 kcal', 350], ['425 calorías de omelete', 425]
+      ]).get(instructions || description) ?? 200,
       protein: 14,
       fat: 15,
       carbs: 2

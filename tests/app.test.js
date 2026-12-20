@@ -78,17 +78,17 @@ test('account isolation, persistent options, totals, retry and session revocatio
     dataDir,
     analyzer,
     descriptionAnalyzer: async description => {
-      assert.equal(description, '250 calorías de omelete');
+      assert.equal(description, '260 kcal de budín y un vaso de leche');
       return {
-        description: 'Huevos',
+        description: 'Budín y leche',
         options: [{
-          name: 'Huevos',
-          portion: 'Dos unidades',
-          calories: 142,
-          protein: 12,
-          fat: 10,
-          carbs: 1,
-          details: 'Sin aceite'
+          name: 'Budín y leche entera',
+          portion: 'Una porción y un vaso',
+          calories: 383,
+          protein: 10,
+          fat: 15,
+          carbs: 52,
+          details: '260 kcal de budín más 123 kcal de leche'
         }]
       };
     },
@@ -448,12 +448,12 @@ test('account isolation, persistent options, totals, retry and session revocatio
       cookie: a,
       body: {
         date: '2026-10-18',
-        description: '250 calorías de omelete'
+        description: '260 kcal de budín y un vaso de leche'
       }
     });
     assert.equal(textMeal.status, 201);
     assert.equal(textMeal.body.meal.photoUrl, null);
-    assert.equal(textMeal.body.meal.description, '250 calorías de omelete');
+    assert.equal(textMeal.body.meal.description, '260 kcal de budín y un vaso de leche');
     const textId = textMeal.body.meal.id;
     assert.equal((await request(`/api/meals/${textId}/photo`, {
       cookie: a
@@ -469,7 +469,7 @@ test('account isolation, persistent options, totals, retry and session revocatio
       body: {}
     });
     assert.equal(textAnalysis.status, 200);
-    assert.equal(textAnalysis.body.meal.analyses[0].options[0].calories, 250);
+    assert.equal(textAnalysis.body.meal.analyses[0].options[0].calories, 383);
     await request(`/api/meals/${textId}/selection`, {
       method: 'PUT',
       cookie: a,
@@ -486,8 +486,8 @@ test('account isolation, persistent options, totals, retry and session revocatio
       etag: history.etag
     })).status, 304);
     assert.equal(history.body.days.length, 7);
-    assert.equal(history.body.days.at(-1).actual.calories, 250);
-    assert.equal(history.body.days.at(-1).actual.protein, 12);
+    assert.equal(history.body.days.at(-1).actual.calories, 383);
+    assert.equal(history.body.days.at(-1).actual.protein, 10);
     const otherHistory = await request('/api/history?days=7&end=2026-10-18', {
       cookie: b
     });
