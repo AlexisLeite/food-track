@@ -251,3 +251,13 @@ TEST_DATABASE_URL=postgresql://usuario:clave@127.0.0.1:5432/foodtrack_test npm r
 Estas pruebas crean y retiran esquemas aislados; cubren importación, rollback,
 sesiones, cuotas concurrentes, cola de tres trabajos, reintentos, idempotencia,
 entrenamientos, chat, estadísticas y persistencia tras reiniciar la aplicación.
+
+### Recuperación de contraseña
+
+Ejecutar `npm run db:migrate` antes de arrancar la nueva versión. En el entorno del servidor configurar `BREVO_API_KEY` con permiso Transactional email → All y `BREVO_FROM_EMAIL` con el remitente verificado en Brevo. Reiniciar el servicio. No incluir la clave en el cliente ni en Git. Mantener el hostname de la web en el túnel de Cloudflare. El envío por API no requiere un CNAME de enlaces personalizados.
+
+Las cuentas sin correo, incluso en sesiones ya abiertas, deben confirmar un código de seis dígitos antes de acceder al diario. El código vence en 15 minutos y solo sirve en la misma sesión. La dirección se guarda como verificada después de confirmar el código.
+
+En producción, configurar `FOODTRACK_REMINDERS=true`. Desde las 21:00 de America/Montevideo y durante esa hora, el servidor comprueba cada minuto si hay cuentas con correo verificado sin filas en el diario de comidas de la fecha local. Marca el día antes del envío para prevenir duplicados en reinicios. Reintenta si Brevo devuelve un error.
+
+Para probar el envío, salir, elegir «¿Olvidaste tu contraseña?» e ingresar el usuario. El código de un solo uso vence en 15 minutos. Se admite un envío por minuto por cuenta. El cambio cierra todas las sesiones.

@@ -108,7 +108,7 @@ test('async API queues, replays after restart, attributes tokens, enforces sent-
     });
     for (const id of ['a', 'b']) {
       await application.db.prepare('INSERT INTO users(id,username,password,profile,enable_codex_extraction) VALUES(?,?,?,?,1)').run(id, `user-${id}`, 'test', JSON.stringify(profile));
-      await application.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(id), id, Date.now() + 1000000);
+      await application.db.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)').run(digest(id), id, Date.now() + 1000000);
       await application.db.prepare('INSERT INTO profile_versions(user_id,date,profile,created_at) VALUES(?,?,?,?)').run(id, today(), JSON.stringify(profile), new Date().toISOString());
     }
     assert.equal((await request('/api/usage', null)).status, 401);
@@ -252,7 +252,7 @@ test('chat accepts three simultaneous conversations, queues the fourth and daily
   try {
     for (const id of ['a', 'b', 'c', 'd']) {
       await application.db.prepare('INSERT INTO users(id,username,password,enable_codex_extraction) VALUES(?,?,?,1)').run(id, `chat-${id}`, 'test');
-      await application.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(id), id, Date.now() + 1000000);
+      await application.db.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)').run(digest(id), id, Date.now() + 1000000);
     }
     const pending = ['a', 'b', 'c', 'd'].map(id => request(id, id));
     await wait(() => active === 3);

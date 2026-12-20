@@ -63,9 +63,12 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const baseURL = `http://127.0.0.1:${server.address().port}`;
+  const deliveries = [];
   const { app, db, periodicFood } = await createApplication({
     dataDir,
     origin: baseURL,
+    requireEmail: true,
+    sendRecovery: async (email, username, code) => deliveries.push({ email, username, code }),
     analyzer: analyzeMeal,
     descriptionAnalyzer: analyzeMeal,
     workoutAnalyzer: analyzeWorkout,
@@ -99,6 +102,8 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
   for (const username of ['bobby', 'alexis']) {
     const registration = await api.post('/api/register', { headers, data: { username, password } });
     assert.ok(registration.ok(), await registration.text());
+    // Seed an existing profile before testing the new login requirement.
+    db.prepare('UPDATE users SET email=? WHERE username=?').run(username + '@example.com', username);
     const response = await api.put('/api/profile', {
       headers,
       data: {
@@ -116,6 +121,8 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
     });
     assert.ok(response.ok(), await response.text());
   }
+  // Reproduce sessions created before verification was introduced.
+  db.exec('UPDATE users SET email=NULL; UPDATE sessions SET require_email=0');
   db.prepare("UPDATE users SET enable_codex_extraction=1 WHERE username='alexis'").run();
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -137,7 +144,52 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
   await page.route('**/api/transcribe', (route) =>
     route.fulfill({ json: { text: '425 calorías de omelete' } })
   );
+  async function testRecovery() {
+    await saveCoverage(true);
+    await context.clearCookies();
+    await page.reload();
+    await page.click('#forgot');
+    await page.fill('#recover-user', 'Alexis');
+    await page.click('form [type=submit]');
+    await page.locator('#code').waitFor();
+    assert.equal(deliveries[0].email, 'alexis@example.com');
+    const { code, username } = deliveries[0];
+    const password = 'recovered-test-password';
+    await page.fill('#code', code);
+    await page.fill('#new-password', password);
+    await page.fill('#repeat-password', password);
+    await page.click('form [type=submit]');
+    await page.locator('#auth-form').waitFor();
+    assert.equal(db.prepare("SELECT count(*) n FROM sessions JOIN users ON users.id=sessions.user_id WHERE username='alexis'").get().n, 0);
+    const replay = await api.post('/api/recovery/reset', { headers, data: { code, username, password } });
+    assert.equal(replay.status(), 400);
+    await page.fill('#username', username);
+    await page.fill('#password', password);
+    await page.click('#auth-form [type=submit]');
+    await page.locator('.bottom-nav').waitFor();
+    assert.equal(await page.locator('#email').count(), 0);
+  }
   await page.goto(entry);
+  async function verifyEmail(email) {
+    await page.locator('#email').waitFor();
+    assert.equal((await api.get('/api/usage')).status(), 403);
+    await page.fill('#email', email);
+    await page.click('form button[type=submit]');
+    await page.locator('#verification').waitFor();
+    const delivery = deliveries.shift();
+    assert.equal(delivery.email, email);
+    assert.match(delivery.code, /^\d{6}$/);
+    await page.fill('#verification', delivery.code === '000000' ? '111111' : '000000');
+    await page.click('form button[type=submit]');
+    await page.getByText('Código incorrecto', { exact: false }).waitFor();
+    assert.equal((await api.get('/api/usage')).status(), 403);
+    await page.fill('#verification', delivery.code);
+    await page.click('form button[type=submit]');
+  }
+  await page.locator('#email').waitFor();
+  await saveCoverage(true);
+  await page.reload();
+  await verifyEmail('alexis@example.com');
   await check('day', '#day-date');
   if (entry === '/prototipo/') {
     for (const width of [320, 390, 768]) {
@@ -278,6 +330,7 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
       await check('day', '#day-date');
       assert.equal(await page.locator('.statistics-view').count(), 0);
     });
+    await testRecovery();
     assert.deepEqual(errors, []);
     await saveCoverage();
     return;
@@ -354,12 +407,14 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
     await page.fill('#username', 'bobby');
     await page.fill('#password', password);
     await page.click('#auth-form [type=submit]');
+    await verifyEmail('bobby@example.com');
     await check('history/body', '.body-plot');
     for (const route of ['chat', 'statistics', 'unknown', 'day/2026-02-31']) {
       await page.goto(entry + '#/' + route);
       await check('day', '#day-date');
     }
   });
+  await testRecovery();
   assert.deepEqual(errors, []);
   await saveCoverage();
 });

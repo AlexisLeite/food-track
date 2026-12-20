@@ -1,0 +1,8 @@
+ALTER TABLE users ADD COLUMN email TEXT;
+ALTER TABLE users ADD COLUMN reset_hash TEXT;
+ALTER TABLE users ADD COLUMN reset_expires BIGINT;
+ALTER TABLE users ADD COLUMN pending_email TEXT;
+ALTER TABLE users ADD COLUMN email_hash TEXT;
+ALTER TABLE users ADD COLUMN email_expires BIGINT;
+ALTER TABLE users ADD COLUMN reminder_date TEXT;
+ALTER TABLE sessions ADD COLUMN require_email INTEGER NOT NULL DEFAULT 0;

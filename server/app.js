@@ -1,3 +1,4 @@
+import { brevoSender, installRecovery, installVerification } from './recovery.js';
 import { installBody } from './body.js';
 import { createPeriodicFood } from './periodic-food.js';
 import { insertMealCopy, mealSnapshot } from './meal-copy.js';
@@ -35,6 +36,8 @@ const fail = (status, message) => Object.assign(new Error(message), {
 });
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 export async function createApplication({
+  sendRecovery = brevoSender(),
+  requireEmail = true,
   database,
   databaseUrl = process.env.DATABASE_URL,
   dataDir = path.resolve(process.env.DATA_DIR || 'data'),
@@ -124,7 +127,7 @@ export async function createApplication({
   async function newSession(res, userId) {
     const token = randomBytes(32).toString('hex');
     await db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
-    await db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash(token), userId, Date.now() + 30 * 86400000);
+    await db.prepare('INSERT INTO sessions(token,user_id,expires,require_email) VALUES (?,?,?,?)').run(hash(token), userId, Date.now() + 30 * 86400000, Number(requireEmail));
     res.cookie('foodtrack_session', token, {
       httpOnly: true,
       secure: secureCookies,
@@ -133,9 +136,12 @@ export async function createApplication({
       path: '/'
     });
   }
-  const publicUser = user => ({
+  const publicUser = user => requireEmail && !user.email
+    ? { id: user.id, username: user.username, needsEmail: true, theme: user.theme }
+    : ({
     id: user.id,
     username: user.username,
+    needsEmail: false,
     theme: user.theme || 'dark',
     canChat: user.enable_codex_extraction === 1,
     canViewStatistics: canViewStatistics(user),
@@ -186,10 +192,14 @@ export async function createApplication({
       user: publicUser(user)
     });
   });
+  installRecovery(app, db, authLimit, sendRecovery, fail);
   app.use('/api', async (req, res, next) => {
     const token = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('foodtrack_session='))?.slice(18);
     const user = token && (await db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=? AND sessions.expires>?').get(hash(token), Date.now()));
     if (!user) return next(fail(401, 'Iniciá sesión para continuar.'));
+    if (requireEmail && !user.email && !['/me', '/logout', '/email', '/email/verify'].includes(req.path)) {
+      return next(fail(403, 'Verificá tu correo para continuar.'));
+    }
     req.user = user;
     req.sessionHash = hash(token);
     withTokenTracking(tokenStore(user.id), next);
@@ -215,6 +225,7 @@ export async function createApplication({
     user: publicUser(req.user),
     today: today()
   }));
+  installVerification(app, db, authLimit, sendRecovery, fail);
   app.put('/api/password', authLimit, async (req, res) => {
     const {
       currentPassword,

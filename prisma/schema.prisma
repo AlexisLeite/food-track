@@ -10,6 +10,13 @@ model users {
   id                           String                @id
   username                     String                @unique
   password                     String
+  email                        String?
+  reset_hash                   String?
+  reset_expires                BigInt?
+  pending_email                String?
+  email_hash                   String?
+  email_expires                BigInt?
+  reminder_date                String?
   profile                      String?
   enable_codex_extraction      Int                   @default(0)
   theme                        String                @default("dark")
@@ -29,6 +36,7 @@ model sessions {
   token          String @id
   user_id        String
   expires        BigInt
+  require_email  Int    @default(0)
   users_relation users  @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([user_id])

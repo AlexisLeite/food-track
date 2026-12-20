@@ -1,4 +1,5 @@
 // SQLite is retained only as a fixture for legacy migration regression tests.
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { createApplication as application } from '../../server/app.js';
@@ -20,12 +21,15 @@ export async function createApplication(options) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'theme')) {
     db.exec("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'dark' CHECK(theme IN ('dark','light'))");
   }
+  if (!db.prepare("PRAGMA table_info(users)").all().some(column => column.name === "email")) {
+    db.exec(readFileSync(new URL('../../prisma/migrations/20261220120000_recovery/migration.sql', import.meta.url), 'utf8'));
+  }
   await migrateCodexAccess(db, dataDir);
   await migrateProfileVersions(db, dataDir);
   await migrateCaloriePolicy(db, dataDir);
   db.exec(`CREATE TABLE IF NOT EXISTS submission_receipts(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,submission_id TEXT NOT NULL,path TEXT NOT NULL,fingerprint TEXT NOT NULL,status INTEGER NOT NULL,response TEXT NOT NULL,PRIMARY KEY(user_id,submission_id))`);
   try {
-    const result = await application({ ...options, database: db });
+    const result = await application({ requireEmail: false, sendRecovery: null, ...options, database: db });
     const close = db.close.bind(db);
     db.close = async () => { await result.extractionQueue.stop(); close(); };
     return result;
