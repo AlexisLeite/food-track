@@ -145,7 +145,7 @@ ${disabled.map(key => `${key} = false`).join('\n')}
       throw error;
     }
   }
-  async run({ model, fast = false, instructions, developerInstructions, prompt, imagePath,
+  async run({ model, fast = false, effort = 'low', instructions, developerInstructions, prompt, imagePath,
     outputSchema, webSearch = false, signal, onText = () => {}, onUsage = () => {},
     onSearch = () => {}, log = () => {}, timeoutMs = 180000 }) {
     let connection, threadId, turnId, settled = false, completed = false, interrupted = false, finalText = '';
@@ -197,7 +197,7 @@ ${disabled.map(key => `${key} = false`).join('\n')}
       const input = [{ type: 'text', text: prompt, text_elements: [] }];
       if (imagePath) input.push({ type: 'localImage', path: imagePath });
       const { turn } = await connection.rpc('turn/start', {
-        threadId, model, effort: 'low', serviceTier: fast ? 'fast' : 'default', input,
+        threadId, model, effort, serviceTier: fast ? 'fast' : 'default', input,
         ...(outputSchema ? { outputSchema } : {})
       });
       turnId = turn.id;

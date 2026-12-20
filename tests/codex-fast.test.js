@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { analyzePhoto, analyzeDescription, estimateMissingMacros, analyzeWorkout } from '../server/codex.js';
 
-test('all evaluations reuse one server with isolated Terra fast threads and low reasoning', async () => {
+test('food uses Luna Fast offline with no reasoning and workouts retain Terra Fast with web', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'foodtrack-fast-test-'));
   const original = process.env.CODEX_BIN, originalHome = process.env.CODEX_HOME;
   try {
@@ -24,13 +24,16 @@ readline.createInterface({input:process.stdin}).on('line', line => {
  if (!msg.id) return;
  if (msg.method === 'initialize') emit({id:msg.id,result:{}});
  if (msg.method === 'thread/start') {
-  if(p.model !== 'gpt-6.1-terra' || p.serviceTier !== 'fast' || p.ephemeral !== true || p.config.web_search !== 'live' || p.config.features.fast_mode !== true || p.config.features.code_mode_host !== true || !p.baseInstructions.includes('Tu única herramienta permitida es búsqueda web') || !p.baseInstructions.includes('Uruguay') || !p.baseInstructions.includes('fabricante') || p.baseInstructions.length > 1000) process.exit(3);
+  const workout = p.model === 'gpt-6.1-terra';
+  if(p.serviceTier !== 'fast' || !p.ephemeral || !p.config.features.fast_mode || !p.baseInstructions.includes('Uruguay')) process.exit(3);
+  if(p.config.web_search !== (workout ? 'live' : 'disabled') || p.config.features.code_mode_host !== workout) process.exit(9);
+  if(!p.baseInstructions.includes(workout ? 'fabricante' : 'No incluyas enlaces')) process.exit(10);
   const id = 'thread-' + (++seq); threads.add(id); emit({id:msg.id,result:{thread:{id}}});
  }
  if (msg.method === 'turn/start') {
-  if(p.effort !== 'low' || p.serviceTier !== 'fast' || !threads.has(p.threadId) || p.model !== 'gpt-6.1-terra') process.exit(4);
-  if(p.input[0].text.includes('No uses herramientas') || p.input[0].text.includes('No uses otras herramientas')) process.exit(5);
   const schema = p.outputSchema, workout = !!schema.properties.options?.items?.properties?.activities;
+  if(p.effort !== (workout ? 'low' : 'none') || p.serviceTier !== 'fast' || !threads.has(p.threadId) || p.model !== (workout ? 'gpt-6.1-terra' : 'gpt-6-luna')) process.exit(4);
+  if(!workout && p.input[0].text.includes('en la web')) process.exit(5);
   if(schema.required.includes('description')) {
    const alternatives=schema.properties.options.anyOf;
    if(alternatives?.length!==2 || alternatives[0].maxItems!==0 || alternatives[1].minItems!==3 || alternatives[1].maxItems!==5)process.exit(6);
@@ -68,7 +71,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     assert.equal(final.filter(r=>r.source==='workout').length,1);
     assert.equal(final.filter(r=>r.source==='photo').length,3);
     assert.equal(final.filter(r=>r.source==='food').length,2);
-    assert.ok(final.every(r=>r.speed==='fast' && r.model==='gpt-6.1-terra'));
+    assert.ok(final.every(r=>r.speed==='fast' && r.model===(r.source==='workout'?'gpt-6.1-terra':'gpt-6-luna')));
     assert.equal((await readFile(join(dir, 'starts'), 'utf8')).trim(), 'started');
   } finally {
     await codexServer.stop();
