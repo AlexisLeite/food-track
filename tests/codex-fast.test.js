@@ -32,6 +32,8 @@ readline.createInterface({input:process.stdin}).on('line', line => {
  }
  if (msg.method === 'turn/start') {
   const schema = p.outputSchema, workout = !!schema.properties.options?.items?.properties?.activities;
+  const mealTitles = ['Omelette de tres huevos chicos', 'Costilla de cuadril a la plancha, ensalada y puré de papas', 'Café con leche entera', 'Gramajo', 'repetí exactamente el mismo nombre'];
+  if (mealTitles.every(title => p.input[0].text.includes(title)) !== schema.required.includes('description')) process.exit(8);
   if(p.effort !== (workout ? 'low' : 'none') || p.serviceTier !== 'fast' || !threads.has(p.threadId) || p.model !== (workout ? 'gpt-6.1-terra' : 'gpt-6-luna')) process.exit(4);
   if(!workout && p.input[0].text.includes('en la web')) process.exit(5);
   if(schema.required.includes('description')) {

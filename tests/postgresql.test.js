@@ -75,7 +75,7 @@ test('PostgreSQL app: login, profiles, parallel quotas, durable/retried jobs, re
     const tokens=startTokenExecution('food','fast','gpt-6.1-terra');
     active++;peak=Math.max(peak,active);
     try {
-      await pause(250);
+      await until(() => peak >= 3);
       const n=(counters.get(description)||0)+1;counters.set(description,n);
       if(description==='retry'&&n===1)throw Object.assign(new Error('Temporary error'),{status:503});
       tokens.report({input_tokens:100,output_tokens:20});await tokens.finish('completed');
