@@ -1,5 +1,31 @@
-export function historyControls(metrics, selected, days, end, includeAll = false) {
-  const periods = includeAll ? [7, 30, 90, 0] : [7, 30, 90];
+const chartPeriods = { consumption: [7, 30, 90], body: [7, 30, 90, 0] };
+const defaultPeriods = { consumption: 7, body: 30 };
+const unsavedPeriods = new Map();
+const periodKey = (userId, chart) => `foodtrack:history-period:${userId}:${chart}`;
+
+export function readHistoryPeriod(userId, chart) {
+  const key = periodKey(userId, chart);
+  if (unsavedPeriods.has(key)) return unsavedPeriods.get(key);
+  try {
+    const saved = localStorage.getItem(key);
+    if (chartPeriods[chart].some(days => String(days) === saved)) return Number(saved);
+  } catch {}
+  return defaultPeriods[chart];
+}
+
+export function saveHistoryPeriod(userId, chart, days) {
+  if (!chartPeriods[chart].includes(days)) return;
+  const key = periodKey(userId, chart);
+  try {
+    localStorage.setItem(key, String(days));
+    unsavedPeriods.delete(key);
+  } catch {
+    unsavedPeriods.set(key, days);
+  }
+}
+
+export function historyControls(metrics, selected, days, end, chart = 'consumption') {
+  const periods = chartPeriods[chart];
   return `<div class="history-controls">
     <div><label for="history-metric">Mostrar</label>
       <select id="history-metric">${metrics.map(([key, label]) =>
