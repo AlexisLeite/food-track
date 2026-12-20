@@ -6,44 +6,10 @@
 }
 :root {
   font-family: DM, system-ui, sans-serif;
-  --surface: #101917;
-  --ink: #f1f6f3;
-  --muted: #a2b7af;
-  --secondary: #c4d6ce;
-  --subtle: #192622;
-  --hover: #20322d;
-  --border: #364a43;
-  --divider: #283933;
-  --primary: #89e4b9;
-  --on-primary: #07382b;
-  --primary-hover: #aff5d1;
-  --positive: #82e5b1;
-  --negative: #ff927e;
-  --accent: #8ae6be;
-  --tint: #1b3930;
-  --chart-target: #b7b1ff;
-  --gold: #ffce85;
-  --balance: #ff957f;
-}
-:root[data-theme='light'] {
-  --surface: #fafcfb;
-  --ink: #122c24;
-  --muted: #536c63;
-  --secondary: #344e44;
-  --subtle: #eff4f1;
-  --hover: #e6f2ed;
-  --border: #cddbd5;
-  --divider: #dee7e1;
-  --primary: #087254;
-  --on-primary: #fff;
-  --primary-hover: #07543e;
-  --positive: #06734d;
-  --negative: #b53826;
-  --accent: #076a50;
-  --tint: #dff2e9;
-  --chart-target: #7057bd;
-  --gold: #925600;
-  --balance: #b93622;
+  --accent: var(--ink);
+  --tint: var(--subtle);
+  --gold: var(--daily-line);
+  --balance: var(--negative);
 }
 #app {
   padding-top: 20px;
@@ -254,7 +220,7 @@ dialog {
   border-color: var(--divider);
 }
 dialog::backdrop {
-  background: #040c0a99;
+  background: #0009;
   backdrop-filter: blur(4px);
 }
 .dialog-head {
@@ -283,39 +249,6 @@ dialog::backdrop {
 }
 .voice-status {
   font-size: 12px;
-}
-#app-dock .bottom-nav {
-  height: 45px;
-  padding: 0 8px;
-}
-#app-dock .bottom-nav-button {
-  width: 100%;
-  color: var(--muted);
-}
-#app-dock .bottom-nav-button svg {
-  width: 21px;
-  height: 21px;
-  stroke-width: 1.9;
-}
-#app-dock .bottom-nav-button[aria-current='page'] {
-  color: var(--accent);
-}
-#app-dock .bottom-nav-button[aria-current='page']:after {
-  bottom: 4px;
-  width: 14px;
-  left: calc(50% - 7px);
-}
-#app-dock .date-nav {
-  padding: 0 12px;
-  align-items: center;
-  gap: 4px;
-}
-#app-dock .date-field {
-  font-size: 14px;
-  font-weight: 610;
-}
-.date-nav button.icon {
-  color: var(--accent);
 }
 .section-tabs {
   gap: 2px;
@@ -519,9 +452,6 @@ dialog::backdrop {
   margin-block: 0;
 }
 @media (max-width: 360px) {
-  #app-dock .date-field {
-    font-size: 12px;
-  }
   .daily-section .weekly-counter {
     font-size: 13px;
   }

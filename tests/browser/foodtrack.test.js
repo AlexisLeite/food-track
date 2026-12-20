@@ -141,7 +141,8 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
   if (entry === '/prototipo/') {
     for (const width of [320, 390, 768]) {
       await page.setViewportSize({ width, height: 800 });
-      assert.ok(await page.locator('#app-dock').evaluate(el => el.offsetHeight <= 93));
+      assert.equal(await page.locator('#app-dock').evaluate(el => el.offsetHeight), 93);
+      assert.equal(await page.locator('.energy').evaluate(el => el.getBoundingClientRect().top), width <= 480 ? 58 : 70);
       assert.ok(await page.locator('#app-scroll').evaluate(el => el.scrollWidth <= el.clientWidth));
       assert.equal(await page.locator('.bottom-nav-button').count(), 6);
     }
@@ -221,6 +222,33 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
   await page.locator('#day-date').fill(yesterday);
   await reload('day/' + yesterday, '#day-date');
   assert.equal(await page.inputValue('#day-date'), yesterday);
+  if (entry === '/prototipo/') {
+    await t.test('only the diary opens, including through back navigation and hot updates', async () => {
+      assert.equal(await page.locator('.bottom-nav-button:disabled').count(), 5);
+      assert.equal(await page.locator('.bottom-nav').evaluate(el => el.offsetHeight), 48);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await action('next');
+      await check('day', '#day-date');
+      await page.locator('[data-meal]').first().waitFor();
+      await action('describe');
+      await action('write-food');
+      await page.fill('dialog textarea', 'Prueba');
+      await page.evaluate(async () => {
+        const detail = await import('/prototipo/diario.js?v=2');
+        window.dispatchEvent(new CustomEvent('diary-update', { detail }));
+      });
+      assert.equal(await page.inputValue('dialog textarea'), 'Prueba');
+      await action('close');
+      await page.goBack();
+      await check('day/' + yesterday, '#day-date');
+      await page.goto(entry + '#/statistics');
+      await check('day', '#day-date');
+      assert.equal(await page.locator('.statistics-view').count(), 0);
+    });
+    assert.deepEqual(errors, []);
+    await saveCoverage();
+    return;
+  }
   await go('workouts');
   await page.locator('#workout-date').fill(yesterday);
   await reload('workouts/' + yesterday, '#workout-date');
@@ -240,13 +268,6 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
     await go('history');
     await page.selectOption('#history-range', '90');
     await reload('history', '.history-chart');
-    if (entry === '/prototipo/') {
-      await page.locator('.chart-daily').waitFor({state:'attached'});
-      const slider = page.locator('.day-scrubber');
-      await slider.press('Home');
-      assert.equal(await page.locator('.daily-readout').getAttribute('data-history-date'), dateOffset(today(), -89));
-      await slider.press('End');
-    }
     assert.equal(await page.inputValue('#history-range'), '90');
     await page.getByRole('button', { name: 'Evolución corporal' }).click();
     await page.selectOption('#history-range', '0');
@@ -290,60 +311,6 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
     await page.click('.assistant-send');
     await page.getByText('Registro revisado').nth(1).waitFor();
   });
-  if (entry === '/prototipo/') {
-    await t.test('prototype motion, mobile activity and complete profile', async () => {
-      await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await page.evaluate(() => {
-        window.comidaActivityBridge = { provider: 'health-connect', supported: true };
-        window.ReactNativeWebView = {
-          postMessage(message) {
-            const { id } = JSON.parse(message);
-            const result = { status: 'ready', steps: 4321, activeKcal: 179, readAt: new Date().toISOString() };
-            dispatchEvent(new CustomEvent('comida:activity-result', { detail: { id, result } }));
-          }
-        };
-        dispatchEvent(new Event('comida:activity-ready'));
-      });
-      await go('settings');
-      await page.click('[data-settings-section=conexiones]');
-      await action('activity-connect');
-      await action('day');
-      await page.locator('#device-activity .activity-metrics').waitFor();
-      await action('activity-refresh');
-      await action('describe');
-      await action('close');
-      await page.locator('dialog').waitFor({ state: 'hidden' });
-      await go('settings');
-      await action('activity-disconnect');
-      await page.click('[data-settings-section=alimentacion]');
-      await page.selectOption('#expenditureMode', 'custom');
-      await page.selectOption('#expenditureMode', 'estimated');
-      await page.selectOption('#expenditureMode', 'workouts');
-      await page.fill('#weight', '79');
-      await page.click('#profile-form [type=submit]');
-      await check('day', '#day-date');
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-    });
-
-    await t.test('body series, readings and statistics drill-down', async () => {
-      await go('history');
-      await page.getByRole('button', { name: 'Evolución corporal' }).click();
-      await page.locator('.body-plot svg').click();
-      await page.selectOption('#history-metric', 'fat');
-      await page.locator('.chart-point-fat').first().waitFor();
-      await page.selectOption('#history-metric', 'weight');
-      await page.locator('.history-data summary').click();
-      await page.locator('[data-reading]').first().click();
-      await action('profile-settings');
-      await check('settings/alimentacion', '#profile-form');
-      db.prepare(`INSERT INTO token_usage(id,user_id,date,source,status,total_tokens,created_at)
-        SELECT 'fixture',id,?,'food','completed',125,? FROM users WHERE username='bobby'`).run(today(),new Date().toISOString());
-      await go('statistics');
-      await page.click('[data-statistics-user=bobby]');
-      await page.locator('#statistics-all').click();
-      await page.locator('[data-statistics-user=bobby]').waitFor();
-    });
-  }
   await t.test('login restores authorized routes and rejects restricted ones', async () => {
     await go('settings');
     await page.locator('[data-settings-section=sistema]').click();

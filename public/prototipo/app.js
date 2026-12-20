@@ -1,50 +1,37 @@
+import * as initialMenu from './diario.js';
+let menu = initialMenu;
+window.addEventListener('diary-update', (e) => {
+  menu = e.detail;
+  if (user && !document.querySelector('.view-snapshot')) renderDay();
+});
 import { REQUEST_ERROR_MESSAGE } from '../errors.js';
-import { usageBudgetMarkup } from './usage-budget.js';
 import { pollExtraction } from '../extractions.js';
-import { dateSelectorMarkup, dailyRecordMarkup } from './daily-view.js';
+import { dateSelectorMarkup } from './daily-view.js';
 import { createMobileActivity } from '../mobile-activity.js';
 function applyTheme(theme = 'dark') {
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
-  document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#fafcfb' : '#101917';
+  document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#ffffff' : '#161616';
 }
-import { createOutbox, processFoodSubmission, submissionHash } from '../outbox.js';
-import { createAssistant } from './assistant.js';
-import { calorieBudgetClass, calorieProgressMarkup } from './calorie-progress.js';
+import { createOutbox, processFoodSubmission } from '../outbox.js';
+import { calorieProgressMarkup } from './calorie-progress.js';
 import '../dock-offset.js';
 import { bindDaySwipe } from '../swipe.js';
 import { readApiResponse } from '../api-response.js';
 import { processingMarkup } from './processing.js';
-import {
-  getMacroPlan,
-  getGoalProjection,
-  getCalorieLimits,
-  getEstimatedExpenditure,
-  defaultMaxDailyDeficitPercent,
-  maxDailyDeficitPercent,
-  hasMacros,
-  summarizeMeals
-} from '../nutrition.js';
-import { historyControls, readHistoryPeriod, saveHistoryPeriod } from './history-controls.js';
-import { mountBody } from './body.js';
-import { bindDailyReadout, historyChart } from './history.js';
+import { getMacroPlan, hasMacros, summarizeMeals } from '../nutrition.js';
 import { createVoiceInput } from './voice.js';
 import { createUserCache, isCancelledError } from '../cache.js';
 const outbox = createOutbox({ notify: (message, error) => toast(message, error) });
-const assistant = createAssistant({ notify: (message, error) => toast(message, error), outbox });
 const root = document.querySelector('#app');
 const dock = document.querySelector('#app-dock');
 const mobileActivity = createMobileActivity(window, renderActivity);
 function syncDock() {
   outbox.setUser(user?.id || null);
   outbox.mount(root);
-  assistant.setUser(user);
   const navigation = root.querySelector('.bottom-nav');
   const dateSelector = root.querySelector('.date-nav');
   dock.replaceChildren(...[dateSelector, navigation].filter(Boolean));
   dock.hidden = !navigation;
-  const chatSlot = root.querySelector('#assistant-slot');
-  document.body.classList.toggle('chat-section-active', !!chatSlot);
-  assistant.mount(chatSlot);
 }
 const dialog = document.querySelector('#meal-dialog');
 const notice = document.querySelector('#notice');
@@ -142,13 +129,7 @@ let navigationRequest = 0,
   pendingDate = null,
   transitionAnimations = [];
 let week = null;
-let loadedDate = null,
-  dayError = '',
-  historyError = '';
-let historyData = null,
-  historyRange = 7,
-  historyEnd = localDate(),
-  historyMetric = 'calories';
+let dayError = '';
 function localDate() {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Montevideo',
@@ -222,12 +203,6 @@ async function requestApi(url, options = {}) {
     if (res.status === 401 && user) {
       sectionCache.clear(true);
       user = null;
-      statistics = null;
-      statisticsUsername = '';
-      statisticsError = '';
-      statisticsRequest++;
-      workoutsData = null;
-      workoutDate = localDate();
       meals = [];
       week = null;
       closeModal();
@@ -249,7 +224,7 @@ async function requestApi(url, options = {}) {
 }
 async function api(url, options = {}) {
   const method = options.method || 'GET';
-  const cached = method === 'GET' && user && (url.startsWith('/api/day?') || url.startsWith('/api/history?'));
+  const cached = method === 'GET' && user && url.startsWith('/api/day?');
   if (cached) {
     const identity = user.id;
     const load = ({ signal, known }) => requestApi(url, { ...options, signal, known, includeRevision: true });
@@ -265,21 +240,10 @@ async function api(url, options = {}) {
     applyTheme(data.user.theme);
     sectionCache.setUser(data.user.id);
     sectionCache.setProfile(data.user.profile);
-    bodySelected = false;
-    historyMetric = 'calories';
-    historyRange = readHistoryPeriod(data.user.id, 'consumption');
-    historyEnd = localDate();
-  }
-  if (method !== 'GET' && url === '/api/profile') {
-    sectionCache.invalidate();
-    sectionCache.setProfile(data.profile);
-    historyData = null;
-    week = null;
   }
   if (method !== 'GET' && (url.startsWith('/api/meals') || url.startsWith('/api/workouts'))) {
     sectionCache.invalidate('day');
     sectionCache.invalidate('history');
-    historyData = null;
   }
   if (url === '/api/logout') {
     sectionCache.clear(true);
@@ -297,21 +261,6 @@ function navigationSections() {
   return sections;
 }
 
-function header(title = 'Comida') {
-  const icons = {
-    day: '<path d="M5 3v6a3 3 0 0 0 6 0V3M8 3v18M18 3c-2 3-3 6-3 9h5M20 3v18"/>',
-    workouts: '<path d="M6 4v16M3 8v8M18 4v16M21 8v8M6 12h12"/>',
-    statistics: '<path d="M4 20V10M10 20V4M16 20v-7M22 20V7"/>',
-    history: '<path d="M4 3v17h17M8 14l4-5 4 3 5-7"/>',
-    chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
-    settings:
-      '<path d="M4 7h7M15 7h5M4 17h2M10 17h10"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
-  };
-  const sections = navigationSections();
-  return `<header class="app-header"><h1 class="sr-only">${title}</h1>
-    <nav class="bottom-nav${user.canChat ? ' has-assistant' : ''}${user.profile?.expenditureMode === 'workouts' ? ' has-workouts' : ''}" aria-label="Secciones" data-sections="${sections.length}">${sections.map(([section, label]) => `<button type="button" class="bottom-nav-button" data-action="${section}" aria-label="${label}" title="${label}" ${view === section ? 'aria-current="page"' : ''} ${!user.profile && section !== 'settings' ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[section]}</svg></button>`).join('')}</nav>
-  </header>`;
-}
 function snapshotPanel(selector = '.view-panel') {
   for (const animation of transitionAnimations) animation.cancel();
   transitionAnimations = [];
@@ -374,14 +323,7 @@ function animatePanel(snapshot, direction, selector = '.view-panel') {
 }
 function syncRoute(replace = false) {
   let path = view;
-  if (view === 'day' && currentDate !== localDate()) path += '/' + currentDate;
-  if (view === 'workouts' && workoutDate !== localDate()) path += '/' + workoutDate;
-  if (view === 'history' && bodySelected) path += '/body';
-  if (view === 'settings') path += '/' + settingsSection;
-  if (view === 'statistics') {
-    if (statisticsUsername) path += '/' + encodeURIComponent(statisticsUsername);
-    if (statisticsDays !== 7) path += '?days=' + statisticsDays;
-  }
+  if (currentDate !== localDate()) path += '/' + currentDate;
   const hash = '#/' + path;
   if (location.hash === hash) return;
   if (replace) history.replaceState(null, '', hash);
@@ -390,123 +332,20 @@ function syncRoute(replace = false) {
 
 function restoreRoute() {
   if (!user) return;
-  const [path, query] = location.hash.slice(1).split('?');
-  const [, section, detail] = path.split('/');
-  let next = navigationSections().some(([id]) => id === section) ? section : 'day';
-  if (!user.profile) next = 'settings';
-
-  let date = localDate();
-  if (next === 'day' || next === 'workouts') {
-    if (
-      /^\d{4}-\d{2}-\d{2}$/.test(detail) &&
-      Number.isFinite(Date.parse(detail)) &&
-      new Date(detail).toISOString().slice(0, 10) === detail
-    )
-      date = detail;
-    if (next === 'workouts') workoutDate = date > localDate() ? localDate() : date;
-  }
-  if (next === 'history') bodySelected = detail === 'body';
-  if (next === 'settings') {
-    const tab = settingsSections.some(([id]) => id === detail) ? detail : 'alimentacion';
-    if (view === 'settings' && root.querySelector('.settings-nav')) {
-      selectSettingsSection(tab);
-      syncRoute(true);
-      return;
-    }
-    settingsSection = tab;
-  }
-  if (next === 'statistics') {
-    statisticsUsername = detail && /^[a-zA-Z0-9_.-]{3,32}$/.test(detail) ? detail : '';
-    const days = Number(new URLSearchParams(query).get('days'));
-    statisticsDays = [7, 30, 90].includes(days) ? days : 7;
-  }
-  return switchView(next, date, true);
+  const match = location.hash.match(/^#\/day\/(\d{4}-\d{2}-\d{2})$/);
+  const date = match?.[1];
+  currentDate =
+    date && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date
+      ? date
+      : localDate();
+  syncRoute(true);
+  return loadDay();
 }
-
 window.addEventListener('popstate', () => {
   if (dialog.open) void closeModal();
   void restoreRoute();
 });
 
-async function switchView(next, date = currentDate, replace = false) {
-  if (!user?.profile && next !== 'settings') return;
-  if (next === 'chat' && !user?.canChat) return;
-  if (next === 'statistics' && !user?.canViewStatistics) return;
-  const request = ++navigationRequest;
-  ++dayRequest;
-  pendingDate = null;
-  const identity = user.id,
-    previous = view,
-    snapshot = snapshotPanel();
-  if (next === 'day') {
-    const cached = sectionCache.peek(`/api/day?date=${date}`);
-    if (cached) {
-      meals = cached.meals;
-      week = cached.week || null;
-      loadedDate = date;
-    } else if (loadedDate !== date) {
-      meals = [];
-      week = null;
-    }
-    currentDate = date;
-    loadingDay = loadedDate !== date;
-    dayError = '';
-  }
-  if (next === 'history') {
-    historyData = sectionCache.peek(`/api/history?days=${historyRange}&end=${historyEnd}`) || null;
-    historyError = '';
-  }
-  view = next;
-  render();
-  syncRoute(replace);
-  if (next === 'day') mobileActivity.refresh();
-  const order = ['day', 'workouts', 'history', 'settings', 'chat', 'statistics'];
-  const motion =
-    previous !== next
-      ? animatePanel(snapshot, order.indexOf(next) > order.indexOf(previous) ? 1 : -1)
-      : Promise.resolve();
-  if (next === 'statistics') {
-    await loadStatistics(motion);
-    return;
-  }
-  if (next === 'workouts') {
-    await loadWorkouts(motion);
-    return;
-  }
-  if (next === 'settings' || next === 'chat') return;
-  root.setAttribute('aria-busy', 'true');
-  try {
-    const [data] = await Promise.all([
-      api(next === 'day' ? `/api/day?date=${date}` : `/api/history?days=${historyRange}&end=${historyEnd}`),
-      motion
-    ]);
-    if (request !== navigationRequest || user?.id !== identity) return;
-    if (next === 'day') {
-      meals = data.meals;
-      week = data.week || null;
-      loadedDate = date;
-      loadingDay = false;
-    } else {
-      historyData = data;
-      if (bodySelected) return;
-    }
-    render();
-  } catch (error) {
-    await motion;
-    if (request !== navigationRequest || user?.id !== identity) return;
-    if (next === 'day') {
-      loadingDay = false;
-      if (loadedDate !== date) dayError = error.message;
-    } else {
-      historyError = error.message;
-      if (bodySelected) return;
-    }
-    render();
-    toast(error.message, true);
-  } finally {
-    if (request === navigationRequest) root.setAttribute('aria-busy', 'false');
-  }
-}
 async function changeDay(date, force = false) {
   if (!date || (date === currentDate && !pendingDate && !force)) return;
   const request = ++navigationRequest;
@@ -531,7 +370,7 @@ async function changeDay(date, force = false) {
     if (request !== navigationRequest || view !== 'day' || user?.id !== identity) return;
     meals = data.meals;
     week = data.week || null;
-    loadedDate = date;
+
     loadingDay = false;
     render();
   } catch (error) {
@@ -549,148 +388,14 @@ async function changeDay(date, force = false) {
   }
 }
 
-let bodySelected = false;
-function switchHistoryTab() {
-  const selector = '.history-panel';
-  const snapshot = snapshotPanel(selector);
-  bodySelected = !bodySelected;
-  syncRoute();
-  renderHistory();
-  animatePanel(snapshot, bodySelected ? 1 : -1, selector);
-}
-function renderHistory() {
-  const tabs = `<div class="section-tabs body-tabs">
-    <button aria-pressed="${!bodySelected}">Consumo</button>
-    <button aria-pressed="${bodySelected}">Evolución corporal</button>
-  </div>`;
-  if (bodySelected) {
-    root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section class="history-panel" id="body-history"></section></div>`;
-    root.querySelector('.body-tabs button').onclick = switchHistoryTab;
-    mountBody(root.querySelector('#body-history'), { api, toast, userId: user.id });
-    syncDock();
-    return;
-  }
-  const metrics = [
-    ['calories', 'Calorías'],
-    ['protein', 'Proteínas'],
-    ['fat', 'Grasas'],
-    ['carbs', 'Carbohidratos']
-  ];
-  root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section class="history-panel" aria-label="Historia de consumo">${historyControls(metrics, historyMetric, historyRange, historyEnd)}${historyData ? historyChart(historyData, historyMetric, { asOf: localDate() }) : historyError ? `<p class="error">${esc(historyError)}</p><button class="text" data-action="history">Reintentar</button>` : '<p class="empty history-loading" role="status">Cargando historia…</p>'}</section></div>`;
-  syncDock();
-  if (historyData?.days.length)
-    bindDailyReadout(root.querySelector('.history-chart'), historyData.days, historyMetric);
-  root.querySelector('.body-tabs button:last-child').onclick = switchHistoryTab;
-  document.querySelector('#history-metric').onchange = (e) => {
-    historyMetric = e.target.value;
-    renderHistory();
-  };
-  document.querySelector('#history-range').onchange = (event) => {
-    historyRange = Number(event.target.value);
-    saveHistoryPeriod(user.id, 'consumption', historyRange);
-    void switchView('history');
-  };
-  document.querySelector('#history-end').onchange = (event) => {
-    if (!event.target.value) return;
-    historyEnd = event.target.value;
-    void switchView('history');
-  };
-}
-
 function render() {
   outbox.setUser(user?.id || null);
   mobileActivity.setUser(user?.id ?? null);
   root.setAttribute('aria-busy', 'false');
   if (!user) return renderAuth();
-  if (view === 'settings' || !user.profile) return renderSettings();
-  if (view === 'workouts') return renderWorkouts();
-  if (view === 'history') return renderHistory();
-  if (view === 'statistics' && user.canViewStatistics) return renderStatistics();
-  if (view === 'chat' && user.canChat) return renderAssistant();
   renderDay();
 }
-let statistics = null,
-  statisticsError = '',
-  statisticsDays = 7,
-  statisticsRequest = 0,
-  statisticsUsername = '';
-function renderStatistics() {
-  const data =
-    statistics?.userId === user.id &&
-    statistics.days === statisticsDays &&
-    (statistics.selectedUser || '') === statisticsUsername
-      ? statistics
-      : null;
-  const percent = (value) =>
-    `${new Intl.NumberFormat('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value)} %`;
-  const dateText = (date) =>
-    new Intl.DateTimeFormat('es-UY', { day: 'numeric', month: 'short' }).format(new Date(`${date}T12:00:00`));
-  root.innerHTML = `${header('Estadísticas')}<div class="view-panel statistics-view"><p class="environment">Estadísticas de dcomida · Datos de desarrollo</p><h2>${statisticsUsername ? `Consumo de ${esc(statisticsUsername)}` : 'Consumo semanal estimado'}</h2>${statisticsUsername ? '<button type="button" class="text" id="statistics-all">← Ver todos los usuarios</button>' : ''}<div class="history-controls"><div><label for="statistics-period">Período</label><select id="statistics-period">${[7, 30, 90].map((days) => `<option value="${days}" ${statisticsDays === days ? 'selected' : ''}>Últimos ${days} días</option>`).join('')}</select></div></div>${
-    data
-      ? `<div class="calories"><div class="daily-counter"><strong>${percent(data.totals.weeklyPercent)}</strong></div><small>de una cuota semanal · últimos ${statisticsDays} días</small></div><h2>Los 10 usuarios que más consumen</h2><div class="statistics-ranking">${data.topUsers.length ? data.topUsers.map((u, index) => `<button type="button" class="statistics-user" data-statistics-user="${esc(u.username)}" aria-pressed="${u.username === statisticsUsername}" aria-label="Ver consumo por día de ${esc(u.username)}"><span>${index + 1}. ${esc(u.username)}</span><strong>${percent(u.weeklyPercent)}</strong></button>`).join('') : '<p class="empty">Sin consumo en este período.</p>'}</div><h2>Consumo por día${statisticsUsername ? ` · ${esc(statisticsUsername)}` : ''}</h2><div class="statistics-table"><table><thead><tr><th scope="col">Día</th><th scope="col">Cuota semanal</th><th scope="col">Tokens</th></tr></thead><tbody>${data.daily
-          .slice()
-          .reverse()
-          .map(
-            (day) =>
-              `<tr><th scope="row">${dateText(day.date)}</th><td>${percent(day.weeklyPercent)}${day.unreported ? ' *' : ''}</td><td>${fmt(day.total)}</td></tr>`
-          )
-          .join(
-            ''
-          )}</tbody></table></div>${data.totals.unreported ? `<p class="hint">* ${fmt(data.totals.unreported)} ejecuciones sin conteo informado. Sus tokens no se estiman ni se suman como cero.</p>` : ''}<p class="hint">Registro desde ${dateText(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(data.startedAt)))}. Días según la hora de Uruguay. El ranking usa el mismo período. Los porcentajes de cada día se suman.</p><p class="hint">Estimación de Foodtrack sobre una cuota de Pro US$200, ponderada por entrada, caché, salida, modelo y velocidad. No representa el saldo global de tu cuenta. En períodos mayores a 7 días puede superar el 100 %.</p>`
-      : statisticsError
-        ? `<p class="error">${esc(statisticsError)}</p><button class="text" data-action="statistics">Reintentar</button>`
-        : '<p class="empty" role="status">Cargando estadísticas…</p>'
-  }</div>`;
-  syncDock();
-  const selectStatisticsUser = async (username) => {
-    statisticsUsername = username;
-    syncRoute();
-    statisticsError = '';
-    renderStatistics();
-    await loadStatistics();
-  };
-  root.querySelectorAll('[data-statistics-user]').forEach((button) => {
-    button.onclick = () => selectStatisticsUser(button.dataset.statisticsUser);
-  });
-  const allUsers = root.querySelector('#statistics-all');
-  if (allUsers) allUsers.onclick = () => selectStatisticsUser('');
-  document.querySelector('#statistics-period').onchange = async (e) => {
-    statisticsDays = Number(e.target.value);
-    syncRoute(true);
-    statisticsError = '';
-    renderStatistics();
-    await loadStatistics();
-  };
-}
-async function loadStatistics(motion = Promise.resolve()) {
-  const identity = user.id,
-    request = ++statisticsRequest,
-    days = statisticsDays,
-    username = statisticsUsername;
-  statisticsError = '';
-  try {
-    const [data] = await Promise.all([
-      api(`/api/statistics?days=${days}${username ? `&username=${encodeURIComponent(username)}` : ''}`),
-      motion
-    ]);
-    if (request !== statisticsRequest || user?.id !== identity) return;
-    statistics = { ...data, userId: identity };
-    if (view === 'statistics') renderStatistics();
-  } catch (error) {
-    await motion;
-    if (request === statisticsRequest && user?.id === identity && view === 'statistics') {
-      statisticsError = error.message;
-      renderStatistics();
-      toast(error.message, true);
-    }
-  }
-}
-function renderAssistant() {
-  root.innerHTML = `${header('Asistente')}<div class="view-panel assistant-view"><div id="assistant-slot"></div></div>`;
-  syncDock();
-}
 function renderAuth() {
-  settingsSection = 'alimentacion';
   root.innerHTML = `<section class="auth"><h1><span class="sprout" aria-hidden="true"></span>Comida</h1><p class="environment">Prototipo · Los cambios se guardan en dcomida.</p><form id="auth-form" class="stack"><h2>${authMode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2><div><label for="username">Usuario</label><input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.-]+" autocapitalize="none" spellcheck="false"></div><div><label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="${authMode === 'login' ? 'current-password' : 'new-password'}" required minlength="${authMode === 'register' ? 10 : 1}" maxlength="128">${authMode === 'register' ? '<small>Al menos 10 caracteres.</small>' : ''}</div><p class="error" id="auth-error" role="alert" hidden></p><button class="primary" type="submit">${authMode === 'login' ? 'Entrar' : 'Crear cuenta'}</button></form><div class="auth-switch"><button class="text" data-action="auth-switch">${authMode === 'login' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button></div></section>`;
   syncDock();
   const usernameInput = document.querySelector('#username');
@@ -785,44 +490,7 @@ function renderActivity({ bridge, connected, loading, result }) {
         : ''
     );
   }
-
-  const connection = root.querySelector('#activity-connection');
-  if (!connection) return;
-  root.querySelector('[data-settings-section="conexiones"]').hidden = !bridge;
-  if (!bridge) {
-    if (settingsSection === 'conexiones') selectSettingsSection('alimentacion');
-    return;
-  }
-  const label = bridge.provider === 'apple-health' ? 'Salud de Apple' : 'Health Connect';
-  const details =
-    bridge.provider === 'health-connect'
-      ? 'Si usás Google Fit, activá el intercambio de datos con Health Connect para verlos en Comida.'
-      : 'Autorizá a Comida a leer tus pasos y calorías activas de Salud.';
-  const status = loading ? 'Leyendo actividad…' : connected ? 'Conexión activa' : '';
-  const action = !connected
-    ? 'Conectar'
-    : result?.status === 'access-needed'
-      ? 'Volver a conectar'
-      : 'Actualizar';
-  replaceActivityContent(
-    connection,
-    `
-    <div class="activity-connection-head"><h2>${label}</h2>${status ? `<small>${status}</small>` : ''}</div>
-    <p class="hint">${details}</p>
-    ${
-      bridge.supported
-        ? `
-      ${issue ? `<p class="hint">${esc(issue)}</p>` : ''}
-      <div class="activity-connection-actions">
-        <button type="button" class="primary" data-action="activity-connect" ${busy}>${action}</button>
-        ${connected ? '<button type="button" data-action="activity-disconnect">Desconectar</button>' : ''}
-      </div>`
-        : '<p class="hint">Instalá una versión de Comida con acceso a los datos de salud para conectar.</p>'
-    }
-  `
-  );
 }
-
 function renderDay() {
   const profile = week && 'profile' in week ? week.profile : user.profile;
   const maintenance = profile
@@ -831,15 +499,31 @@ function renderDay() {
   const totals = summarizeMeals(meals),
     total = totals.calories,
     target = profile ? (week?.dailyCalories ?? profile.dailyCalories) : null;
-  const dailyBudgetClass = loadingDay || dayError ? '' : calorieBudgetClass(total, target, maintenance);
-  const weeklyBudgetClass = calorieBudgetClass(week?.total, week?.target, week?.maintenance);
   const exerciseSummary =
     profile?.expenditureMode === 'custom'
       ? `Ejercicio personalizado · +${fmt(profile.dailyExerciseCalories)} kcal/día`
       : week?.exerciseAverageCalories
         ? `Entrenamientos · promedio de 7 días: +${fmt(week.exerciseAverageCalories)} kcal/día`
         : '';
-  root.innerHTML = `${header()}<div class="view-panel"><section class="daily-section" aria-label="Registro diario">${dateSelectorMarkup({ date: currentDate, today: localDate(), id: 'day-date' })}<div class="day-panel"><div class="calories" aria-live="polite"><div class="daily-counter ${dailyBudgetClass}" aria-label="Calorías del día: consumidas / ${total > target && Number.isFinite(maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}"><strong>${loadingDay ? '…' : dayError ? '—' : fmt(total)}</strong>${total > target && Number.isFinite(maintenance) ? `<span class="maintenance"> / ${fmt(maintenance)}</span><span class="target exceeded-target"> / <s>${target === null ? '—' : fmt(target)}</s></span>` : `<span class="target"> / ${target === null ? '—' : fmt(target)}</span>`}<span class="calorie-unit"> kcal</span></div><div class="weekly-counter ${weeklyBudgetClass}" aria-label="Calorías de la semana: consumidas / ${week && week.total > week.target && Number.isFinite(week.maintenance) ? 'mantenimiento / objetivo' : 'objetivo'}" title="Semana de domingo a sábado"><span class="week-label">Semana </span><span>${week ? fmt(week.total) : '—'}</span>${week && week.total > week.target && Number.isFinite(week.maintenance) ? `<span class="weekly-maintenance"> / ${fmt(week.maintenance)}</span><span class="weekly-target exceeded-target"> / <s>${fmt(week.target)}</s></span>` : `<span class="weekly-target"> / ${week ? fmt(week.target) : '—'}</span>`} kcal<span class="sr-only"> · Semana de domingo a sábado</span></div>${calorieProgress(total, target, maintenance)}${exerciseSummary ? `<small>${exerciseSummary}</small>` : ''}</div>${profile ? macroSummary(totals, { ...profile, dailyCalories: target, macroPlan: getMacroPlan({ ...profile, dailyCalories: target }) }) : '<p class="hint">No hay una configuración guardada para esta fecha.</p>'}<button class="primary wide capture" data-action="photo" ${uploading ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 5 9.5 3h5L16 5h4a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z"/><circle cx="12" cy="12" r="4"/></svg>${uploading ? 'Guardando foto…' : 'Tomar foto'}</button><button class="wide describe-button" data-action="describe" ${uploading ? 'disabled' : ''}>Describir comida<small>Audio, texto, foto o búsqueda</small></button><input type="file" id="photo-input" accept="${photoFormats}" capture="environment" hidden><div class="meals">${loadingDay ? '<p class="empty" role="status">Cargando…</p>' : dayError ? `<p class="error">${esc(dayError)}</p><button class="text" data-action="retry-day">Reintentar</button>` : meals.length ? meals.map((m) => dailyRecordMarkup({ kind: 'meal', id: m.id, photoUrl: m.photoUrl, variants: m.analyses[0]?.options.length, name: m.selected?.name || 'Elegir comida', details: [m.selected?.portion || 'Pendiente de confirmar', ...(m.selected ? [hasMacros(m.selected) ? macroText(m.selected) : 'Sin macros · reevaluar'] : [])], calories: m.selected?.calories })).join('') : '<p class="empty">Todavía no registraste comidas.</p>'}</div></div></section></div>`;
+  root.innerHTML =
+    menu.navigation(navigationSections()) +
+    '<div class="view-panel"><section class="daily-section" aria-label="Registro diario">' +
+    dateSelectorMarkup({ date: currentDate, today: localDate(), id: 'day-date' }) +
+    menu.diary({
+      totals,
+      plan: profile ? getMacroPlan({ ...profile, dailyCalories: target }) : null,
+      target,
+      maintenance,
+      week,
+      meals,
+      loading: loadingDay,
+      error: dayError,
+      uploading,
+      photoFormats,
+      progress: calorieProgress(total, target, maintenance),
+      exerciseSummary
+    }) +
+    '</section></div>';
   syncDock();
   root
     .querySelector('.calories')
@@ -860,13 +544,12 @@ async function loadDay() {
   dayError = '';
   meals = cached?.meals || [];
   week = cached?.week || null;
-  if (view === 'day' && user?.profile) render();
+  if (user) render();
   try {
     const data = await api(`/api/day?date=${currentDate}`);
     if (request === dayRequest) {
       meals = data.meals;
       week = data.week || null;
-      loadedDate = currentDate;
     }
   } catch (error) {
     if (request === dayRequest && !cached) dayError = error.message;
@@ -874,536 +557,18 @@ async function loadDay() {
   } finally {
     if (request === dayRequest) {
       loadingDay = false;
-      if (view === 'day' && user?.profile) render();
+      if (user) render();
     }
   }
-}
-let workoutDate = localDate(),
-  workoutsData = null,
-  workoutRequest = 0,
-  workoutError = '';
-function renderWorkouts() {
-  const data = workoutsData?.date === workoutDate && workoutsData?.userId === user.id ? workoutsData : null;
-  const mode = data?.profile?.expenditureMode;
-  const detailed = mode === 'workouts';
-  const profileHint =
-    mode === 'custom'
-      ? 'Este día usa las calorías de ejercicio del perfil personalizado.'
-      : 'Este día usa el perfil estimado. El nivel de actividad ya contempla los entrenamientos.';
-  const entries = data?.workouts || [];
-  const total = entries.reduce((sum, w) => sum + w.calories, 0);
-  root.innerHTML = `${header('Entrenamientos')}<div class="view-panel"><section class="daily-section" aria-label="Registro de entrenamientos">${dateSelectorMarkup({ date: workoutDate, today: localDate(), id: 'workout-date', max: localDate() })}<div class="day-panel"><div class="calories workout-total" aria-live="polite"><div class="daily-counter"><strong>${data ? `+${fmt(total)}` : workoutError ? '—' : '…'}</strong><span class="calorie-unit"> kcal</span></div><small>Gasto por entrenamientos</small></div>${data ? (detailed ? '<button class="primary wide capture" data-action="describe-workout">Describir entrenamiento</button><p class="hint">Gasto adicional al mantenimiento base, sin contar el reposo.</p>' : `<p class="hint">${profileHint}</p><button class="wide" data-action="profile-settings">Configurar perfil de gasto</button>`) : ''}<div class="meals">${!data ? (workoutError ? `<p class="error">${esc(workoutError)}</p><button class="text" data-action="retry-workouts">Reintentar</button>` : '<p class="empty" role="status">Cargando…</p>') : entries.length ? entries.map((w) => dailyRecordMarkup({ kind: 'workout', id: w.id, name: w.description, details: [w.confirmed ? w.estimate.activities.map((a) => `${a.name}: ${fmt(a.minutes)} min`).join(' · ') : 'Pendiente de confirmar'], calories: w.confirmed ? w.calories : null })).join('') : '<p class="empty">Todavía no registraste entrenamientos.</p>'}</div></div></section></div>`;
-  syncDock();
-  document.querySelector('#workout-date').onchange = (e) => {
-    changeWorkoutDay(e.target.value).catch((error) => toast(error.message, true));
-  };
-  root.querySelectorAll('[data-workout]').forEach((button) => {
-    button.onclick = () => openWorkout(entries.find((w) => w.id === button.dataset.workout));
-  });
-}
-async function loadWorkouts(motion = Promise.resolve()) {
-  const identity = user.id,
-    date = workoutDate,
-    request = ++workoutRequest;
-  workoutError = '';
-  root.setAttribute('aria-busy', 'true');
-  try {
-    const [data] = await Promise.all([api(`/api/workouts?date=${date}`), motion]);
-    if (request !== workoutRequest || user?.id !== identity) return;
-    workoutsData = { ...data, date, userId: identity };
-    if (view === 'workouts') renderWorkouts();
-  } catch (error) {
-    await motion;
-    if (request === workoutRequest && user?.id === identity && view === 'workouts') {
-      workoutError = error.message;
-      renderWorkouts();
-      toast(error.message, true);
-    }
-  } finally {
-    if (request === workoutRequest) root.setAttribute('aria-busy', 'false');
-  }
-}
-async function changeWorkoutDay(date, force = false) {
-  if (!date || date > localDate() || (date === workoutDate && !force)) return;
-  const previous = workoutDate,
-    snapshot = snapshotPanel('.day-panel');
-  workoutDate = date;
-  workoutError = '';
-  renderWorkouts();
-  syncRoute();
-  const motion =
-    previous !== date ? animatePanel(snapshot, date > previous ? 1 : -1, '.day-panel') : Promise.resolve();
-  await loadWorkouts(motion);
 }
 function changeSelectedDay(direction) {
-  if (view === 'workouts') return changeWorkoutDay(shiftDate(workoutDate, direction));
   return changeDay(shiftDate(pendingDate || currentDate, direction));
-}
-function openWorkoutDescription() {
-  if (analysisBusy || audioBusy) return toast('Esperá a que termine el análisis actual.');
-  if (!user.canChat)
-    return toast('No tenés autorización para usar esta función. Contactá con el administrador.', true);
-  const date = workoutDate;
-  dialog.innerHTML = `${modalHeader('Describir entrenamiento')}<div class="dialog-body"><p class="hint">Describí lo que hiciste. Si faltan datos, te proponemos tres opciones para elegir.</p><form id="workout-form">${voice.button()}</form></div>`;
-  showModal();
-  const form = document.querySelector('#workout-form');
-  form.dataset.processingLabel = 'Estimando entrenamiento…';
-  const text = form.querySelector('textarea');
-  text.placeholder = 'Describí el entrenamiento, su duración e intensidad…';
-  text.setAttribute('aria-label', 'Descripción del entrenamiento');
-  voice.bind(
-    form,
-    (text, source) => outbox.submit({ kind: 'workout', date, text, source }),
-    (blob) => outbox.submit({ kind: 'workout', date, blob, source: 'audio' })
-  );
-}
-function openWorkout(w) {
-  if (!w) return;
-  const options = w.estimate.options;
-  dialog.innerHTML = `${modalHeader('Entrenamiento')}<div class="dialog-body"><p>${esc(w.description)}</p>${options ? `<p class="hint">Elegí la opción que mejor representa tu entrenamiento.</p><div class="options">${options.map((option, index) => `<button type="button" class="option${w.confirmed && w.estimate.selectedIndex === index ? ' chosen' : ''}" data-workout-option="${index}" aria-pressed="${w.confirmed && w.estimate.selectedIndex === index}"><span class="option-label"><strong>${esc(option.name)}</strong><small>${esc(option.activities.map((a) => `${a.name}: ${fmt(a.minutes)} min`).join(' · '))}</small><small>${esc(option.details)}</small></span><span class="kcal">${fmt(option.calories)} kcal</span></button>`).join('')}</div>` : `<div class="stack">${w.estimate.activities.map((a) => `<div><strong>${esc(a.name)}</strong><small class="workout-activity">${fmt(a.minutes)} min · ${fmt(a.met)} MET · ${fmt(a.calories)} kcal adicionales</small></div>`).join('')}<p>${fmt(w.estimate.calories)} kcal de gasto estimado</p><small>${esc(w.estimate.details)}</small>${!w.confirmed ? '<button class="primary wide" id="confirm-workout">Confirmar entrenamiento</button>' : '<small>Entrenamiento confirmado</small>'}</div>`}<small>${options?.[0]?.caloriesDeclared ? 'Calorías declaradas por vos.' : `Gasto adicional estimado, sin contar el reposo. Peso usado: ${fmt(w.estimate.weight)} kg.`}</small><form id="workout-clarification-form">${voice.button()}</form><div class="meal-actions"><button class="wide delete-meal-button" id="delete-workout">Eliminar entrenamiento</button></div></div>`;
-  showModal();
-  const form = dialog.querySelector('#workout-clarification-form');
-  form.dataset.processingLabel = 'Reevaluando entrenamiento…';
-  const textarea = form.querySelector('textarea');
-  textarea.placeholder = 'Aclaraciones sobre el entrenamiento…';
-  voice.bind(
-    form,
-    (text, source) => outbox.submit({ kind: 'workout', workoutId: w.id, date: w.date, text, source }),
-    (blob) => outbox.submit({ kind: 'workout', workoutId: w.id, date: w.date, blob, source: 'audio' })
-  );
-  const buttons = [...dialog.querySelectorAll('[data-workout-option], #confirm-workout, #delete-workout')];
-  for (const button of buttons) {
-    button.onclick = async () => {
-      const deleting = button.id === 'delete-workout';
-      const identity = user.id;
-      buttons.forEach((b) => {
-        b.disabled = true;
-      });
-      try {
-        await api(`/api/workouts/${w.id}${deleting ? '' : '/confirm'}`, {
-          method: deleting ? 'DELETE' : 'PUT',
-          body: button.hasAttribute('data-workout-option')
-            ? { optionIndex: Number(button.dataset.workoutOption) }
-            : {}
-        });
-        if (user?.id !== identity) return;
-        closeModal();
-        await loadWorkouts();
-        if (view === 'day') await loadDay();
-        toast(deleting ? 'Entrenamiento eliminado' : 'Entrenamiento guardado');
-      } catch (error) {
-        toast(error.message, true);
-        buttons.forEach((b) => {
-          b.disabled = false;
-        });
-      }
-    };
-  }
-}
-
-outbox.register('workout', async (item, checkpoint, checkUser) => {
-  if (analysisBusy || uploading) throw new Error('Esperá a que termine el análisis actual.');
-  analysisBusy = true;
-  dialog.innerHTML = `${modalHeader('Estimar entrenamiento')}<div class="dialog-body">${processingMarkup(item.source, 'Estimando entrenamiento…')}</div>`;
-  showModal();
-  try {
-    const send = async (url, body, step) => {
-      checkUser();
-      const data = await api(url, {
-        method: 'POST',
-        body,
-        headers: { 'X-Submission-ID': await submissionHash(`${item.id}:${step}`) }
-      });
-      checkUser();
-      return data;
-    };
-    if (item.blob && !item.text) {
-      const payload = new FormData();
-      payload.append('audio', item.blob, 'workout.audio');
-      const data = await send('/api/transcribe', payload, 'transcribe');
-      await checkpoint({ text: data.text });
-    }
-    const data = item.workoutId
-      ? await send(`/api/workouts/${item.workoutId}/analyze`, { instructions: item.text }, 'estimate')
-      : await send('/api/workouts', { date: item.date, description: item.text }, 'estimate');
-    await loadWorkouts();
-    checkUser();
-    if (dialog.open) openWorkout(data.workout);
-    else toast('Entrenamiento estimado. Abrilo para confirmar.');
-    return data;
-  } catch (error) {
-    if (user?.id === item.userId && dialog.open) closeModal();
-    throw error;
-  } finally {
-    analysisBusy = false;
-  }
-});
-
-function openPasswordChange() {
-  dialog.innerHTML = `${modalHeader('Cambiar contraseña')}<div class="dialog-body"><form id="password-form" class="stack"><div><label for="current-password">Contraseña actual</label><input id="current-password" name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></div><div><label for="new-password">Nueva contraseña</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>Al menos 10 caracteres.</small></div><div><label for="confirm-password">Confirmar nueva contraseña</label><input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></div><p class="error" id="password-error" role="alert" hidden></p><button class="primary" type="submit">Cambiar contraseña</button></form></div>`;
-  showModal();
-  const form = dialog.querySelector('#password-form'),
-    error = form.querySelector('#password-error');
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    error.hidden = true;
-    const body = Object.fromEntries(new FormData(form));
-    if (body.newPassword !== body.confirmPassword) {
-      error.textContent = 'La nueva contraseña y la confirmación no coinciden.';
-      error.hidden = false;
-      return;
-    }
-    const button = form.querySelector('[type=submit]');
-    button.disabled = true;
-    try {
-      await api('/api/password', { method: 'PUT', body });
-      form.reset();
-      await closeModal();
-      toast('Contraseña actualizada');
-    } catch (e) {
-      error.textContent = e.message;
-      error.hidden = false;
-      button.disabled = false;
-    }
-  };
-}
-
-let budgetRefreshTimer,
-  budgetRequest = 0;
-async function refreshUsageBudget(host = root.querySelector('#usage-budget')) {
-  clearTimeout(budgetRefreshTimer);
-  if (!host || !user || !host.isConnected || host.closest('[hidden]')) return;
-  const identity = user.id,
-    request = ++budgetRequest;
-  try {
-    const data = await api('/api/usage');
-    if (request !== budgetRequest || user?.id !== identity || root.querySelector('#usage-budget') !== host)
-      return;
-    host.innerHTML = usageBudgetMarkup(data, user.canChat);
-  } catch (error) {
-    if (request !== budgetRequest || user?.id !== identity || root.querySelector('#usage-budget') !== host)
-      return;
-    const message = document.createElement('p');
-    message.className = 'hint';
-    message.textContent = error.message;
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.className = 'text';
-    retry.textContent = 'Reintentar';
-    retry.onclick = () => refreshUsageBudget(host);
-    host.replaceChildren(message, retry);
-  }
-  if (root.querySelector('#usage-budget') === host && !host.closest('[hidden]')) {
-    budgetRefreshTimer = setTimeout(() => {
-      if (document.visibilityState === 'visible') refreshUsageBudget(host);
-    }, 60000);
-  }
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') refreshUsageBudget();
-});
-
-const settingsSections = [
-  ['alimentacion', 'Alimentación'],
-  ['sistema', 'Sistema'],
-  ['conexiones', 'Conexiones']
-];
-let settingsSection = 'alimentacion';
-
-function selectSettingsSection(section, animate = false) {
-  if (!settingsSections.some(([id]) => id === section)) return;
-  const previous = settingsSection;
-  const selector = '[data-settings-panel]:not([hidden])';
-  const snapshot = animate && previous !== section ? snapshotPanel(selector) : null;
-  settingsSection = section === 'conexiones' && !mobileActivity.state().bridge ? 'alimentacion' : section;
-  if (animate) syncRoute();
-  for (const button of root.querySelectorAll('.settings-nav button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.settingsSection === settingsSection));
-  }
-  for (const panel of root.querySelectorAll('[data-settings-panel]')) {
-    panel.hidden = panel.dataset.settingsPanel !== settingsSection;
-  }
-  if (snapshot) {
-    const index = (key) => settingsSections.findIndex(([id]) => id === key);
-    animatePanel(snapshot, index(settingsSection) > index(previous) ? 1 : -1, selector);
-  }
-  refreshUsageBudget();
-}
-
-function profileSettingsMarkup(p) {
-  const numberField = (name, label, min, max, step = '1', required = true) => `
-    <div class="field">
-      <label for="${name}">${label}</label>
-      <input id="${name}" name="${name}" type="number" inputmode="${step === '1' ? 'numeric' : 'decimal'}" min="${min}" max="${max}" step="${step}" value="${p[name] ?? ''}" ${required ? 'required' : ''}>
-    </div>`;
-
-  return `<form id="profile-form" class="stack">
-    <div class="settings-card stack">
-      <h3>Datos personales</h3>
-      <small class="hint">La cintura es opcional. Medila al borde superior del hueso de la cadera, con la cinta horizontal, al terminar de exhalar.</small>
-      <div class="grid">
-        ${numberField('height', 'Altura (cm)', 100, 250)}
-        ${numberField('age', 'Edad', 18, 100)}
-        ${numberField('weight', 'Peso actual (kg)', 30, 350, '0.1')}
-        ${numberField('waist', 'Cintura (cm)', 30, 300, '0.1', false)}
-        <div class="field">
-          <label for="gender">Género</label>
-          <select id="gender" name="gender" required>
-            <option value="">Seleccionar</option>
-            <option value="female" ${p.gender === 'female' ? 'selected' : ''}>Mujer</option>
-            <option value="male" ${p.gender === 'male' ? 'selected' : ''}>Hombre</option>
-          </select>
-        </div>
-      </div>
-    </div>
-    <div class="settings-card stack">
-      <h3>Gasto y actividad</h3>
-      <div class="field">
-        <label for="expenditureMode">Perfil de gasto</label>
-        <select id="expenditureMode" name="expenditureMode">
-          <option value="estimated" ${(p.expenditureMode ?? 'estimated') === 'estimated' ? 'selected' : ''}>Estimado</option>
-          <option value="workouts" ${p.expenditureMode === 'workouts' ? 'selected' : ''}>Por entrenamientos</option>
-          <option value="custom" ${p.expenditureMode === 'custom' ? 'selected' : ''}>Personalizado</option>
-        </select>
-        <small id="expenditure-help"></small>
-      </div>
-      <div class="field" id="daily-activity-field">
-        <label for="dailyActivity">Actividad cotidiana, sin entrenamientos</label>
-        <select id="dailyActivity" name="dailyActivity">
-          ${[
-            ['sedentary', 'Mayormente sentado'],
-            ['standing', 'De pie y caminando con frecuencia'],
-            ['physical', 'Trabajo físico moderado']
-          ]
-            .map(
-              ([value, label]) =>
-                `<option value="${value}" ${(p.dailyActivity || 'sedentary') === value ? 'selected' : ''}>${label}</option>`
-            )
-            .join('')}
-        </select>
-      </div>
-      <div class="field" id="estimated-activity-field">
-        <label for="activity">Nivel de actividad semanal, incluidos entrenamientos</label>
-        <select id="activity" name="activity" required>
-          ${[
-            ['', 'Seleccionar'],
-            ['sedentary', 'Sedentario · poco o ningún ejercicio'],
-            ['light', 'Ligero · 1–3 días por semana'],
-            ['moderate', 'Moderado · 3–5 días por semana'],
-            ['active', 'Alto · 6–7 días por semana'],
-            ['very_active', 'Muy alto · trabajo físico y ejercicio']
-          ]
-            .map(
-              ([value, label]) =>
-                `<option value="${value}" ${p.activity === value ? 'selected' : ''}>${label}</option>`
-            )
-            .join('')}
-        </select>
-      </div>
-      <div class="field" id="custom-exercise-field" hidden>
-        <label for="dailyExerciseCalories">Calorías de ejercicio por día (kcal)</label>
-        <input id="dailyExerciseCalories" name="dailyExerciseCalories" type="number" inputmode="decimal" min="0" step="any" value="${esc(p.dailyExerciseCalories ?? '')}">
-      </div>
-      <div class="field">
-        <label for="maxDailyDeficitPercent">Déficit máximo diario (%)</label>
-        <input id="maxDailyDeficitPercent" name="maxDailyDeficitPercent" type="number" min="0" max="${maxDailyDeficitPercent}" step="1" value="${p.maxDailyDeficitPercent ?? defaultMaxDailyDeficitPercent}" required>
-        <small>Hasta ${maxDailyDeficitPercent} % del mantenimiento. Es un límite de la aplicación, no un máximo médico universal.</small>
-      </div>
-    </div>
-    <div class="settings-card stack">
-      <h3>Tu objetivo</h3>
-      <div class="grid goal-fields">
-        ${numberField('targetWeight', 'Peso objetivo (kg)', 30, 350, '0.1')}
-        <div class="field">
-          <label for="targetDate">Para qué fecha</label>
-          <input id="targetDate" name="targetDate" type="date" min="${shiftDate(localDate(), 1)}" value="${esc(p.targetDate || '')}" required>
-        </div>
-      </div>
-    </div>
-    <div id="estimate" class="estimate" ${p.dailyCalories ? '' : 'hidden'}>${p.dailyCalories ? estimateMarkup(p) : ''}</div>
-    <p id="profile-error" class="error" role="alert" hidden></p>
-    <button class="primary" type="submit">Guardar configuración</button>
-    <small>El gasto, las calorías y los macros son estimaciones para adultos.</small>
-  </form>`;
-}
-
-function renderSettings() {
-  root.innerHTML = `${header()}<div class="view-panel settings-view">
-    <h2 class="settings-title">Configuración</h2><p class="environment">Los cambios se guardan en dcomida.</p>
-    <nav class="section-tabs settings-nav" aria-label="Secciones de configuración">
-      ${settingsSections
-        .map(
-          ([id, label]) => `
-        <button type="button" data-action="settings-section" data-settings-section="${id}" aria-controls="settings-${id}"${id === 'conexiones' ? ' hidden' : ''}>${label}</button>
-      `
-        )
-        .join('')}
-    </nav>
-    <section id="settings-alimentacion" data-settings-panel="alimentacion" aria-label="Alimentación">
-      ${profileSettingsMarkup(user.profile || {})}
-    </section>
-    <section id="settings-sistema" data-settings-panel="sistema" aria-label="Sistema">
-      <div class="settings-card stack">
-        <div class="field">
-          <label for="theme-select">Tema</label>
-          <select id="theme-select">
-            <option value="dark" ${user.theme !== 'light' ? 'selected' : ''}>Oscuro</option>
-            <option value="light" ${user.theme === 'light' ? 'selected' : ''}>Claro</option>
-          </select>
-        </div>
-        <button type="button" class="wide" data-action="change-password">Cambiar contraseña</button>
-      </div>
-      <section id="usage-budget" class="settings-card usage-budget" aria-label="Presupuesto disponible" aria-live="polite">
-        <h2>Presupuesto disponible</h2><p class="hint">Cargando…</p>
-      </section>
-      <section class="settings-card stack settings-account" aria-labelledby="settings-account-title">
-        <h3 id="settings-account-title">Cuenta</h3>
-        <p>${esc(user.username)}</p>
-        <button type="button" class="wide" data-action="logout">Salir</button>
-      </section>
-    </section>
-    <section id="settings-conexiones" data-settings-panel="conexiones" aria-label="Conexiones" hidden>
-      <div id="activity-connection" class="settings-card stack" aria-live="polite"></div>
-    </section>
-  </div>`;
-  syncDock();
-  selectSettingsSection(settingsSection);
-  renderActivity(mobileActivity.state());
-  document.querySelector('#theme-select').onchange = async (event) => {
-    const select = event.target,
-      previous = user.theme || 'dark';
-    select.disabled = true;
-    applyTheme(select.value);
-    try {
-      const data = await api('/api/preferences', { method: 'PUT', body: { theme: select.value } });
-      user.theme = data.theme;
-    } catch (error) {
-      applyTheme(previous);
-      select.value = previous;
-      toast(error.message, true);
-    } finally {
-      select.disabled = false;
-    }
-  };
-  const form = document.querySelector('#profile-form');
-  const recorded = new Set();
-  for (const field of ['weight', 'waist']) {
-    form.elements[field].addEventListener('input', () => recorded.add(field));
-  }
-  const profileInput = () => {
-    const value = Object.fromEntries(new FormData(form));
-    for (const key of ['height', 'age', 'weight', 'targetWeight', 'maxDailyDeficitPercent'])
-      value[key] = Number(value[key]);
-    value.waist = value.waist ? Number(value.waist) : null;
-    value.recordWeight = recorded.has('weight');
-    value.recordWaist = recorded.has('waist');
-    if (value.expenditureMode !== 'estimated' && !value.activity) value.activity = 'sedentary';
-    if (value.expenditureMode === 'custom')
-      value.dailyExerciseCalories = form.dailyExerciseCalories.valueAsNumber;
-    return value;
-  };
-  const syncExpenditureFields = () => {
-    const mode = form.expenditureMode.value;
-    const estimated = mode === 'estimated',
-      custom = mode === 'custom';
-    document.querySelector('#daily-activity-field').hidden = estimated;
-    document.querySelector('#estimated-activity-field').hidden = !estimated;
-    document.querySelector('#custom-exercise-field').hidden = !custom;
-    form.activity.required = estimated;
-    form.dailyExerciseCalories.required = custom;
-    form.dailyExerciseCalories.disabled = !custom;
-    document.querySelector('#expenditure-help').textContent = {
-      estimated: 'El nivel semanal ya incluye tus entrenamientos habituales.',
-      workouts:
-        'El gasto base excluye entrenamientos. Registrá cada sesión: el promedio de los últimos 7 días se suma al gasto base y al objetivo.',
-      custom: 'Las calorías de ejercicio que ingreses se suman cada día al gasto de tu actividad cotidiana.'
-    }[mode];
-  };
-  syncExpenditureFields();
-  form.oninput = () => {
-    syncExpenditureFields();
-    const v = profileInput(),
-      el = document.querySelector('#estimate');
-    const startDate = localDate(),
-      expenditure = getEstimatedExpenditure(v);
-    if (
-      !v.height ||
-      !v.age ||
-      !v.weight ||
-      !v.targetWeight ||
-      !v.gender ||
-      expenditure === null ||
-      v.targetDate <= startDate
-    ) {
-      el.hidden = true;
-      return;
-    }
-    const days = Math.round((Date.parse(v.targetDate) - Date.parse(startDate)) / 86400000);
-    const requested = Math.round(expenditure + ((v.targetWeight - v.weight) * 7700) / days);
-    const { minimum, maximum } = getCalorieLimits({ ...v, expenditure });
-    const dailyCalories = Math.round(Math.max(minimum, Math.min(maximum, requested)));
-    el.innerHTML = estimateMarkup({
-      ...v,
-      startDate,
-      expenditure,
-      dailyCalories,
-      requestedCalories: requested,
-      limited: dailyCalories !== requested
-    });
-    el.hidden = false;
-  };
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const button = form.querySelector('[type=submit]');
-    button.disabled = true;
-    const error = document.querySelector('#profile-error');
-    error.hidden = true;
-    try {
-      const data = await api('/api/profile', { method: 'PUT', body: profileInput() });
-      user.profile = data.profile;
-      await switchView('day');
-      toast('Configuración guardada');
-    } catch (e) {
-      error.textContent = e.message;
-      error.hidden = false;
-      button.disabled = false;
-    }
-  };
 }
 function macroText(option) {
   return hasMacros(option)
     ? `Proteínas ${fmt(option.protein)} g · Grasas ${fmt(option.fat)} g · Carbohidratos ${fmt(option.carbs)} g`
     : 'Sin datos de macronutrientes';
 }
-function macroSummary(totals, profile) {
-  const plan = profile.macroPlan || getMacroPlan(profile);
-  return `<dl class="macro-summary" aria-label="Macronutrientes diarios">${[
-    ['protein', 'Proteínas'],
-    ['fat', 'Grasas'],
-    ['carbs', 'Carbohidratos']
-  ]
-    .map(
-      ([key, label]) =>
-        `<div class="nutrient ${key}"><dt>${label}</dt><dd><strong>${loadingDay ? '…' : dayError ? '—' : totals.missingMacros && !totals.knownMeals ? '—' : fmt(totals[key])}</strong><span> / ${fmt(plan[key])} g</span></dd></div>`
-    )
-    .join(
-      ''
-    )}</dl>${totals.missingMacros ? `<p class="macro-note">Faltan macros de ${totals.missingMacros} ${totals.missingMacros === 1 ? 'comida' : 'comidas'}. Abrí la comida y reevaluá la foto para completar el total.</p>` : ''}`;
-}
-function estimateMarkup(p) {
-  const plan = getMacroPlan(p),
-    projection = getGoalProjection(p);
-  const goal = { lose: 'Bajar de peso', gain: 'Subir de peso', maintain: 'Mantener el peso' }[plan.goal];
-  const date = (value) =>
-    new Intl.DateTimeFormat('es-UY', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC'
-    }).format(new Date(`${value}T12:00:00Z`));
-  return `<p>Gasto estimado: <strong>${fmt(p.expenditure)} kcal/día</strong><br>Objetivo diario base: <strong>${fmt(p.dailyCalories)} kcal</strong></p><p>${goal}<br>${macroText(plan)}</p>${p.limited ? `<p>${p.requestedCalories < 0 || plan.goal === 'lose' ? `El plazo solicitado supera el déficit máximo configurado de ${fmt(p.maxDailyDeficitPercent ?? 0)} %. Se aplica ese límite.` : 'Se aplica un superávit máximo de 500 kcal/día.'}</p>` : ''}${projection ? `<p>Peso estimado al ${date(p.targetDate)}: <strong>${fmt(projection.projectedWeight)} kg</strong><br>${projection.estimatedTargetDate ? `Fecha estimada para llegar a ${fmt(p.targetWeight)} kg: <strong>${date(projection.estimatedTargetDate)}</strong>` : 'Con este ajuste no se proyecta alcanzar el peso objetivo.'}</p><small>Proyección aproximada desde ${date(p.startDate)}, con gasto constante y cumplimiento del objetivo base.</small>` : ''}<p class="budget-explanation">El objetivo diario y los macros dependen de tu configuración, sin compensar el consumo de otros días. En el perfil con entrenamientos, se suma el promedio diario de las sesiones confirmadas de los últimos 7 días, incluidos los días sin entrenamiento.</p>`;
-}
-
 function shiftDate(date, days) {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -1684,7 +849,7 @@ function bindMealSearch(form, date) {
       setBusy(true);
       await closeModal();
       if (user?.id !== identity) return;
-      await switchView('day', meal.date);
+      await changeDay(meal.date, true);
       if (user?.id !== identity || view !== 'day' || currentDate !== meal.date || dialog.open) return;
       activeMeal = meals.find((entry) => entry.id === meal.id);
       if (activeMeal) openMeal();
@@ -1725,7 +890,7 @@ function openMeal() {
     showModal();
     return;
   }
-  dialog.innerHTML = `${modalHeader(m.selected ? 'Editar comida' : 'Elegir comida')}<div class="dialog-body">${m.selected && !hasMacros(m.selected) ? '<p class="description">La opción elegida no tiene macros. Reevaluá la comida y elegí una nueva opción para completarlos.</p>' : ''}${m.photoUrl ? `<img class="meal-photo" src="${m.photoUrl}" alt="Foto de tu comida">` : `<p class="description">${esc(m.description)}</p>`}${latest ? `<p class="description">${esc(latest.description)}</p>${repeatMealActions(m)}${optionMarkup(latest, m.selected)}${!latest.options.length ? '<p class="description">Añadí detalles para ajustar el análisis.</p>' : '<small>Elegí una opción para guardar sus calorías. Son estimaciones.</small>'}` : `<p class="description">La comida está guardada. Analizala para recibir opciones.</p>${repeatMealActions(m)}`}${
+  dialog.innerHTML = `${modalHeader(m.selected ? 'Editar comida' : 'Elegir comida')}<div class="dialog-body">${m.selected && !hasMacros(m.selected) ? '<p class="description">La opción elegida no tiene macros. Reevaluá la comida y elegí una nueva opción para completarlos.</p>' : ''}${m.photoUrl ? `<img class="meal-photo" src="${m.photoUrl}" alt="Foto de tu comida">` : `<p class="description">${esc(m.description)}</p>`}${latest ? `<p class="description">${esc(latest.description)}</p>${optionMarkup(latest, m.selected)}${!latest.options.length ? '<p class="description">Añadí detalles para ajustar el análisis.</p>' : '<small>Elegí una opción para guardar sus calorías. Son estimaciones.</small>'}` : `<p class="description">La comida está guardada. Analizala para recibir opciones.</p>`}${
     m.analyses.length > 1
       ? `<details class="history"><summary>Opciones anteriores</summary>${m.analyses
           .slice(1)
@@ -1735,7 +900,7 @@ function openMeal() {
           )
           .join('')}</details>`
       : ''
-  }<form id="reevaluate" class="reevaluate"><p class="description">${latest ? '¿Querés ajustar el análisis?' : 'Detalles de la comida (opcional)'}</p>${voice.button()}</form></div>`;
+  }<form id="reevaluate" class="reevaluate"><p class="description">${latest ? '¿Querés ajustar el análisis?' : 'Detalles de la comida (opcional)'}</p>${voice.button()}</form>${repeatMealActions(m)}</div>`;
   showModal();
   voice.bind(
     document.querySelector('#reevaluate'),
@@ -1827,10 +992,6 @@ document.addEventListener('click', async (e) => {
   const button = e.target.closest('button');
   if (!button || button.disabled) return;
   try {
-    if (button.dataset.historyDate) {
-      await switchView('day', button.dataset.historyDate);
-      return;
-    }
     if (button.dataset.meal) {
       if (audioBusy) return toast('Esperá a que termine la transcripción.');
       if (analysisBusy && activeMeal?.id !== button.dataset.meal)
@@ -1857,58 +1018,25 @@ document.addEventListener('click', async (e) => {
       return;
     }
     switch (button.dataset.action) {
-      case 'settings-section':
-        selectSettingsSection(button.dataset.settingsSection, true);
-        break;
-      case 'profile-settings':
-        settingsSection = 'alimentacion';
-        await switchView('settings');
-        break;
-      case 'activity-connect': {
-        const { connected, result } = mobileActivity.state();
-        if (connected && result?.status !== 'access-needed') mobileActivity.refresh();
-        else mobileActivity.connect();
-        break;
-      }
       case 'activity-refresh':
         mobileActivity.refresh();
-        break;
-      case 'activity-disconnect':
-        mobileActivity.disconnect();
-        break;
-      case 'change-password':
-        openPasswordChange();
         break;
       case 'auth-switch':
         authMode = authMode === 'login' ? 'register' : 'login';
         render();
         break;
       case 'day':
-      case 'history':
-      case 'chat':
-      case 'workouts':
-      case 'statistics':
-      case 'settings':
-        await switchView(button.dataset.action);
-        break;
-      case 'back':
-        await switchView('day');
+        await changeDay(localDate());
         break;
       case 'prev':
       case 'next':
         await changeSelectedDay(button.dataset.action === 'prev' ? -1 : 1);
-        break;
-      case 'retry-workouts':
-        await changeWorkoutDay(workoutDate, true);
         break;
       case 'retry-day':
         await changeDay(currentDate, true);
         break;
       case 'describe':
         openDescription();
-        break;
-      case 'describe-workout':
-        openWorkoutDescription();
         break;
       case 'repeat-meal': {
         if (!activeMeal?.selected) {
@@ -1979,18 +1107,11 @@ document.addEventListener('click', async (e) => {
           await api('/api/logout', { method: 'POST' });
           history.replaceState(null, '', location.pathname + location.search);
           user = null;
-          statistics = null;
-          statisticsUsername = '';
-          statisticsError = '';
-          statisticsRequest++;
-          workoutsData = null;
-          workoutDate = localDate();
           meals = [];
           week = null;
-          loadedDate = null;
+
           dayRequest++;
           navigationRequest++;
-          historyData = null;
           closeModal();
           render();
         } finally {
