@@ -108,7 +108,7 @@ Las opciones de una foto representan alternativas para el plato completo: solo l
 
 ## Límites de esta primera versión
 
-Registro abierto de cuentas, sin recuperación de contraseña por correo. Una sesión de Codex del servidor atiende los análisis de todos los usuarios, hasta tres extracciones simultáneas, sujeta a su disponibilidad y límites. El audio admite hasta 8 MB y 75 segundos; las grabaciones de la interfaz se detienen a los 60 segundos. El navegador admite fotos de hasta 40 MB y las convierte antes de subirlas a JPEG de hasta 1.600 px y 500 KiB, sin conservar metadatos. Si no puede decodificar o comprimir una foto, no envía el original. El servidor mantiene su límite de 12 MB y valida/reconvierte las imágenes recibidas. Día alimentario en zona America/Montevideo.
+Registro abierto de cuentas con recuperación de contraseña por correo. Una sesión de Codex del servidor atiende los análisis de todos los usuarios, hasta tres extracciones simultáneas, sujeta a su disponibilidad y límites. El audio admite hasta 8 MB y 75 segundos; las grabaciones de la interfaz se detienen a los 60 segundos. El navegador admite fotos de hasta 40 MB y las convierte antes de subirlas a JPEG de hasta 1.600 px y 500 KiB, sin conservar metadatos. Si no puede decodificar o comprimir una foto, no envía el original. El servidor mantiene su límite de 12 MB y valida/reconvierte las imágenes recibidas. Día alimentario en zona America/Montevideo.
 
 La navegación muestra inmediatamente cada sección o día con una transición lateral. La caché del navegador usa TanStack Query Core y localStorage, separada por usuario y válida durante 24 horas; requiere autenticar la sesión antes de restaurarse. Muestra datos guardados mientras consulta al servidor y usa ETags para revalidarlos. Las modificaciones invalidan los días guardados (que incluyen sus totales semanales) y la historia; salir elimina la caché de la cuenta. Para regenerar la librería local: `npm run build:cache`.
 
@@ -258,7 +258,7 @@ entrenamientos, chat, estadísticas y persistencia tras reiniciar la aplicación
 
 Ejecutar `npm run db:migrate` antes de arrancar la nueva versión. En el entorno del servidor configurar `BREVO_API_KEY` con permiso Transactional email → All y `BREVO_FROM_EMAIL` con el remitente verificado en Brevo. Reiniciar el servicio. No incluir la clave en el cliente ni en Git. Mantener el hostname de la web en el túnel de Cloudflare. El envío por API no requiere un CNAME de enlaces personalizados.
 
-Las cuentas sin correo, incluso en sesiones ya abiertas, deben confirmar un código de seis dígitos antes de acceder al diario. El código vence en 15 minutos y solo sirve en la misma sesión. La dirección se guarda como verificada después de confirmar el código.
+Las cuentas sin correo reciben un enlace de activación válido por 30 minutos y de un solo uso. Puede abrirse en otro dispositivo. La sesión original detecta la confirmación al volver a la app o mientras espera. Reenviar invalida el enlace anterior.
 
 En producción, configurar `FOODTRACK_REMINDERS=true`. Desde las 21:00 de America/Montevideo y durante esa hora, el servidor comprueba cada minuto si hay cuentas con correo verificado sin filas en el diario de comidas de la fecha local. Marca el día antes del envío para prevenir duplicados en reinicios. Reintenta si Brevo devuelve un error.
 

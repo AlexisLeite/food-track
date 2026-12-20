@@ -196,16 +196,45 @@ test('Foodtrack browser workflows', async (t) => {
     assert.equal((await api.get('/api/usage')).status(), 403);
     await page.fill('#email', email);
     await page.click('form button[type=submit]');
-    await page.locator('#verification').waitFor();
+    await page.locator('#resend').waitFor();
     const delivery = deliveries.shift();
     assert.equal(delivery.email, email);
-    assert.match(delivery.code, /^\d{6}$/);
-    await page.fill('#verification', delivery.code === '000000' ? '111111' : '000000');
-    await page.click('form button[type=submit]');
-    await page.getByText('Código incorrecto', { exact: false }).waitFor();
+    const link = new URL(delivery.code);
+    assert.equal(link.origin, baseURL);
+    assert.match(link.hash, /^#\/activar\/[a-f0-9]{64}$/);
+    const token = link.hash.split('/').at(-1);
+    assert.equal((await api.post('/api/email/verify', { headers, data: { token: 'a'.repeat(64) } })).status(), 400);
     assert.equal((await api.get('/api/usage')).status(), 403);
-    await page.fill('#verification', delivery.code);
-    await page.click('form button[type=submit]');
+    await saveCoverage(true);
+    await page.reload();
+    await page.locator('#resend').waitFor();
+    assert.equal(await page.innerText('.auth strong'), email);
+    if (email.startsWith('alexis')) {
+      await page.click('#resend');
+      await page.getByText('Esperá un minuto', { exact: false }).waitFor();
+      db.prepare('UPDATE users SET email_expires=email_expires-61000 WHERE pending_email=?').run(email);
+      await page.click('#resend');
+      await page.getByText('Enlace reenviado').waitFor();
+      assert.equal((await api.post('/api/email/verify', { headers, data: { token } })).status(), 400);
+      const device = await browser.newContext({ baseURL });
+      try {
+        const tab = await device.newPage();
+        await tab.goto(deliveries.shift().code);
+        await tab.getByText('Correo verificado.', { exact: false }).waitFor();
+        assert.equal(new URL(tab.url()).hash, '');
+        assert.equal((await device.request.get('/api/me')).status(), 401);
+      } finally { await device.close(); }
+      await page.bringToFront();
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    } else {
+      const tab = await context.newPage();
+      await tab.goto(delivery.code);
+      await tab.locator('.bottom-nav').waitFor();
+      await tab.close();
+      await page.bringToFront();
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      assert.equal((await api.post('/api/email/verify', { headers, data: { token } })).status(), 400);
+    }
   }
   await page.locator('#email').waitFor();
   await saveCoverage(true);

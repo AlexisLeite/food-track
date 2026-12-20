@@ -6,7 +6,7 @@ import { mountBody, mountGoalProgress } from './body.js';
 import { bindDailyReadout, historyChart } from './history.js';
 import { getGoalProjection, getCalorieLimits, getEstimatedExpenditure, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent } from './nutrition.js';
 import { bindCustomWorkout } from './custom-workout.js';
-import { collectEmail, recover } from './recovery.js';
+import { activateEmail, collectEmail, recover } from './recovery.js';
 import { workoutRows, workoutScreen } from './workouts.js';
 import { bindCustomMeal } from './custom-meal.js';
 import * as menu from './diario.js';
@@ -868,6 +868,7 @@ function mount(signal) {
   }
 
   listen(window, 'popstate', () => {
+    if (location.hash.startsWith('#/activar/')) return location.reload();
     if (dialog.open) void closeModal();
     void restoreRoute();
   });
@@ -947,9 +948,20 @@ function mount(signal) {
     }
     if (user.needsEmail) {
       syncDock();
-      return collectEmail(root, api, async () => {
-        user = (await api('/api/me')).user;
-        return restoreRoute();
+      const account = user;
+      return collectEmail(root, api, account, async () => {
+        const current = await requestApi('/api/me', { cache: 'no-store' });
+        if (user !== account) return true;
+        if (current.user.id !== account.id) {
+          location.reload();
+          return true;
+        }
+        if (current.user.needsEmail) return false;
+        user = current.user;
+        currentDate = current.today;
+        sectionCache.setProfile(user.profile);
+        await restoreRoute();
+        return true;
       });
     }
     if (view === 'settings' || !user.profile) return renderSettings();
@@ -2012,6 +2024,9 @@ function mount(signal) {
     }
   });
   async function initialize() {
+    if (location.hash.startsWith('#/activar/')) {
+      return activateEmail(root, requestApi, location.hash.slice('#/activar/'.length));
+    }
     try {
       const data = await api('/api/me');
       user = data.user;

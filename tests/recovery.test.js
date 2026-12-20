@@ -42,3 +42,16 @@ test('Montevideo reminders skip meals and unverified addresses and only run once
   await run('2026-12-22T00:00:00Z');
   assert.deepEqual(sent, ['a@example.com','a@example.com','b@example.com']);
 });
+
+test('activation mail includes the same 30 minute link in HTML and plain text', async () => {
+  const link = 'https://example.com/#/activar/' + 'a'.repeat(64);
+  const send = brevoSender({ BREVO_API_KEY: 'test', BREVO_FROM_EMAIL: 'sender@example.com' }, async (_, options) => {
+    const body = JSON.parse(options.body);
+    assert.ok(body.textContent.includes(link));
+    assert.ok(body.htmlContent.includes('href="' + link + '"'));
+    assert.match(body.htmlContent, /Verificar mi correo/);
+    assert.match(body.textContent, /30 minutos/);
+    return { ok: true };
+  });
+  await send('recipient@example.com', 'alice', link, 'verification');
+});

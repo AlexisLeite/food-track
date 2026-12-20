@@ -22,50 +22,110 @@ function show(root, title, fields, submit, onSubmit, back, cancel = 'Volver al i
   form.querySelector('input').focus();
 }
 
-export function collectEmail(root, api, done) {
-  async function request(email) {
-    try {
-      await api('/api/email', { method: 'PUT', body: { email } });
-    } catch (error) {
-      if (error.status === 429) throw Error('Esperá un minuto antes de pedir otro código.');
-      throw Error('No pudimos enviar el código. Revisá tu correo e intentá de nuevo.');
-    }
-    show(root, 'Verificá tu correo', `
-      <p>Enviamos un código a <strong></strong>. Vence en 15 minutos. Revisá también el spam.</p>
-      <div><label for="verification">Código de 6 dígitos</label>
-      <input id="verification" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div>
-      <button type="button" class="text" id="resend">Reenviar código</button>`, 'Verificar y continuar',
-    async ({ code }) => {
-      try {
-        await api('/api/email/verify', { method: 'POST', body: { email, code } });
-      } catch (error) {
-        if (error.status === 400) throw Error('Código incorrecto o vencido. Revisalo o pedí otro.');
-        throw error;
-      }
-      await done();
-    }, () => collectEmail(root, api, done), 'Cambiar correo');
+export function collectEmail(root, api, account, check) {
+  function waiting(email) {
+    root.innerHTML = `<section class="auth"><h1>Comida</h1><div class="stack">
+      <h2>Revisá tu correo</h2>
+      <p>Enviamos un enlace a <strong></strong>. Tocá «Verificar mi correo» para continuar. Vence en 30 minutos.</p>
+      <small>Esta pantalla se actualizará automáticamente. Si el mensaje no aparece, revisá el spam.</small>
+      <p class="error" role="alert" hidden></p>
+      <button class="primary" type="button" id="resend">Reenviar enlace</button>
+      <button class="text" type="button" id="change-email">Cambiar correo</button>
+    </div></section>`;
     root.querySelector('strong').textContent = email;
     const resend = root.querySelector('#resend');
+    const alert = root.querySelector('[role=alert]');
+    const controller = new AbortController();
+    let busy = false;
+    async function refresh() {
+      if (!resend.isConnected) return stop();
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        if (await check()) stop();
+      } catch {
+        // Retry transient network failures on the next tick.
+      } finally {
+        busy = false;
+      }
+    }
+    const timer = setInterval(refresh, 4000);
+    function stop() {
+      clearInterval(timer);
+      controller.abort();
+    }
+    document.addEventListener('visibilitychange', refresh, { signal: controller.signal });
+    window.addEventListener('focus', refresh, { signal: controller.signal });
+    root.querySelector('#change-email').onclick = () => {
+      stop();
+      edit();
+    };
     resend.onclick = async () => {
       resend.disabled = true;
+      alert.hidden = true;
       try {
         await request(email);
-      } catch (e) {
-        const alert = root.querySelector('[role=alert]');
-        alert.textContent = e.message;
+        resend.textContent = 'Enlace reenviado';
+      } catch (error) {
+        alert.textContent = error.message;
         alert.hidden = false;
+      } finally {
         resend.disabled = false;
       }
     };
   }
-  show(root, 'Agregá tu correo', `
-    <p>Verificá tu correo para continuar. Lo usaremos para recuperar tu contraseña y recordarte a las 21:00 de Uruguay si no registraste comidas ese día.</p>
-    <div><label for="email">Correo electrónico</label>
-    <input type="email" name="email" id="email" autocomplete="email" maxlength="254" required></div>`, 'Enviar código',
-  ({ email }) => request(email), async () => {
-    await api('/api/logout', { method: 'POST' });
-    location.reload();
-  }, 'Cerrar sesión');
+  async function request(email) {
+    try {
+      await api('/api/email', { method: 'PUT', body: { email } });
+    } catch (error) {
+      if (error.status === 429) throw Error('Esperá un minuto antes de pedir otro enlace.');
+      if (error.status === 409) return check();
+      throw Error('No pudimos enviar el enlace. Revisá tu correo e intentá de nuevo.');
+    }
+    account.pendingEmail = email;
+  }
+  function edit() {
+    show(root, 'Agregá tu correo', `
+      <p>Verificá tu correo para continuar. Lo usaremos para recuperar tu contraseña y recordarte a las 21:00 de Uruguay si no registraste comidas ese día.</p>
+      <div><label for="email">Correo electrónico</label>
+      <input type="email" name="email" id="email" autocomplete="email" maxlength="254" required></div>`, 'Enviar enlace',
+    async ({ email }) => {
+      const field = root.querySelector('#email');
+      await request(email);
+      if (field.isConnected) waiting(email);
+    }, async () => {
+      await api('/api/logout', { method: 'POST' });
+      location.reload();
+    }, 'Cerrar sesión');
+    root.querySelector('#email').value = account.pendingEmail || '';
+  }
+  if (account.pendingEmail) waiting(account.pendingEmail);
+  else edit();
+}
+
+export async function activateEmail(root, api, token) {
+  history.replaceState(null, '', location.pathname + location.search);
+  root.setAttribute('aria-busy', 'false');
+  root.innerHTML = '<section class="auth"><h1>Comida</h1><p role="status">Verificando tu correo…</p></section>';
+  const status = root.querySelector('[role=status]');
+  try {
+    await api('/api/email/verify', { method: 'POST', body: { token } });
+    status.textContent = 'Correo verificado. Ya podés volver a Comida en tu dispositivo.';
+    try {
+      const { user } = await api('/api/me');
+      if (!user.needsEmail) location.replace('/');
+    } catch {
+      // A link opened on another device does not sign the recipient in.
+    }
+  } catch (error) {
+    const invalid = error.status === 400;
+    status.textContent = invalid ? 'Este enlace venció o ya se usó. Volvé a Comida para solicitar otro si lo necesitás.'
+      : 'No pudimos verificar el correo. Intentá de nuevo.';
+    const button = document.createElement('button');
+    button.textContent = invalid ? 'Volver a Comida' : 'Reintentar';
+    button.onclick = () => invalid ? location.replace('/') : activateEmail(root, api, token);
+    status.after(button);
+  }
 }
 
 export function recover(root, api, back) {

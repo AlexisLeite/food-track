@@ -1,5 +1,5 @@
 import { installPush, pushConfig } from './push.js';
-import { brevoSender, installRecovery, installVerification } from './recovery.js';
+import { brevoSender, installActivation, installRecovery, installVerification } from './recovery.js';
 import { installBody } from './body.js';
 import { createPeriodicFood } from './periodic-food.js';
 import { insertMealCopy, mealSnapshot } from './meal-copy.js';
@@ -139,7 +139,8 @@ export async function createApplication({
     });
   }
   const publicUser = user => requireEmail && !user.email
-    ? { id: user.id, username: user.username, needsEmail: true, theme: user.theme }
+    ? { id: user.id, username: user.username, needsEmail: true, theme: user.theme,
+        pendingEmail: user.email_expires > Date.now() ? user.pending_email : null }
     : ({
     id: user.id,
     username: user.username,
@@ -197,11 +198,12 @@ export async function createApplication({
     });
   });
   installRecovery(app, db, authLimit, sendRecovery, fail);
+  installActivation(app, db, authLimit, fail);
   app.use('/api', async (req, res, next) => {
     const token = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('foodtrack_session='))?.slice(18);
     const user = token && (await db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=? AND sessions.expires>?').get(hash(token), Date.now()));
     if (!user) return next(fail(401, 'Iniciá sesión para continuar.'));
-    if (requireEmail && !user.email && !['/me', '/logout', '/email', '/email/verify'].includes(req.path)) {
+    if (requireEmail && !user.email && !['/me', '/logout', '/email'].includes(req.path)) {
       return next(fail(403, 'Verificá tu correo para continuar.'));
     }
     req.user = user;
@@ -230,7 +232,7 @@ export async function createApplication({
     today: today()
   }));
   installPush(app, db, fail, push);
-  installVerification(app, db, authLimit, sendRecovery, fail);
+  installVerification(app, db, authLimit, sendRecovery, fail, origin);
   app.put('/api/password', authLimit, async (req, res) => {
     const {
       currentPassword,
