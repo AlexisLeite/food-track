@@ -52,6 +52,13 @@ test('themes default to dark, persist across sessions and restarts, and stay iso
       id: 'legacy',
       username: 'legacy',
       password: 'unchanged',
+      email: null,
+      pending_email: null,
+      email_hash: null,
+      email_expires: null,
+      reminder_date: null,
+      reset_hash: null,
+      reset_expires: null,
       profile: null,
       enable_codex_extraction: 1,
       theme: 'dark'

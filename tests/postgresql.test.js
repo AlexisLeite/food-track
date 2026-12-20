@@ -24,6 +24,7 @@ async function isolatedDatabase() {
     await connection.query(`SET search_path TO "${schema}"`);
     await connection.query(await readFile(new URL('../prisma/migrations/20261109213000_postgresql/migration.sql',import.meta.url),'utf8'));
     await connection.query(await readFile(new URL('../prisma/migrations/20261124120000_periodic_food/migration.sql',import.meta.url),'utf8'));
+    await connection.query(await readFile(new URL('../prisma/migrations/20261220120000_recovery/migration.sql',import.meta.url),'utf8'));
   } finally { connection.release(); }
   const scoped = new URL(url); scoped.searchParams.set('schema',schema);
   return { url:scoped.toString(), async dispose() { await pool.query(`DROP SCHEMA "${schema}" CASCADE`); await pool.end(); } };
@@ -42,7 +43,7 @@ test('PostgreSQL/Prisma preserves full SQLite snapshots, historical views and or
     legacy=await legacyApplication({dataDir:dir});
     const source=legacy.db;
     source.prepare('INSERT INTO users(id,username,password,enable_codex_extraction) VALUES(?,?,?,1)').run('u','legacy-user','unchanged-hash');
-    source.prepare('INSERT INTO sessions VALUES(?,?,?)').run('opaque-session-hash','u',Date.now()+1000000);
+    source.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)').run('opaque-session-hash','u',Date.now()+1000000);
     const profile=JSON.stringify({weight:86,activity:'light',dailyCalories:2000});
     source.prepare('INSERT INTO profile_goals VALUES(?,?,?)').run('u','2026-10-01',profile);
     source.prepare('INSERT INTO profile_versions(user_id,date,profile,created_at) VALUES(?,?,?,?)').run('u','2026-11-09',JSON.stringify({weight:85,activity:'sedentary'}),'original-time');
@@ -80,7 +81,7 @@ test('PostgreSQL app: login, profiles, parallel quotas, durable/retried jobs, re
       return {description,options:[{name:description,portion:'one',calories:300,protein:20,fat:10,carbs:30,details:''}]};
     } finally {active--;}
   };
-  const config={dataDir:dir,databaseUrl:target.url,descriptionAnalyzer:analyzer,workoutAnalyzer:async()=>({options:[1,2,3].map(n=>({name:`op${n}`,details:'test',activities:[{name:'walk',minutes:10*n,met:3}]}))}),assistantRunner:async({onText})=>{const t=startTokenExecution('chat');t.report({input_tokens:100,output_tokens:20});await t.finish('completed');onText('Hola');return 'Hola';}};
+  const config={requireEmail:false,dataDir:dir,databaseUrl:target.url,descriptionAnalyzer:analyzer,workoutAnalyzer:async()=>({options:[1,2,3].map(n=>({name:`op${n}`,details:'test',activities:[{name:'walk',minutes:10*n,met:3}]}))}),assistantRunner:async({onText})=>{const t=startTokenExecution('chat');t.report({input_tokens:100,output_tokens:20});await t.finish('completed');onText('Hola');return 'Hola';}};
   const boot=async()=>{application=await createApplication(config);server=application.app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));};
   const stop=async()=>{await application.extractionQueue.stop();await new Promise(r=>server.close(r));await application.db.close();};
   const request=async(path,{method='GET',body,cookie,key}={})=>{
