@@ -1,3 +1,4 @@
+import { invite } from '../../server/invitation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -558,6 +559,31 @@ test('Foodtrack browser workflows', async (t) => {
     }
   });
   await testRecovery();
+  await t.test('private invitation sets a first password once before email verification', async () => {
+    const username = 'invited';
+    const original = await invite(db, baseURL, username, { create: true });
+    const { link } = await invite(db, baseURL, username);
+    const redeem = url => api.post('/api/invitation', { headers, data: {
+      token: new URL(url).hash.split('/').at(-1), password, confirmPassword: password
+    } });
+    assert.equal((await redeem(original.link)).status(), 400);
+    await saveCoverage(true);
+    await context.clearCookies();
+    await page.goto(link);
+    await page.locator('#first-password').waitFor();
+    assert.equal(new URL(page.url()).hash, '');
+    await page.fill('#first-password', password);
+    await page.fill('#first-confirm', 'different-password');
+    await page.click('form [type=submit]');
+    await page.getByText('Las contraseñas no coinciden.').waitFor();
+    await page.fill('#first-confirm', password);
+    await saveCoverage(true);
+    await page.click('form [type=submit]');
+    await page.locator('#email').waitFor();
+    assert.equal((await (await api.get('/api/me')).json()).user.username, username);
+    assert.equal((await redeem(link)).status(), 400);
+    assert.equal((await api.post('/api/login', { headers, data: { username, password } })).status(), 200);
+  });
   assert.deepEqual(errors, []);
   await saveCoverage();
 });

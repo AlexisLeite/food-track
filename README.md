@@ -269,3 +269,7 @@ Para probar el envío, salir, elegir «¿Olvidaste tu contraseña?» e ingresar 
 Usar HTTPS y configurar `FOODTRACK_REMINDERS=true`, `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` en el servidor. Generar el par una sola vez con `generateVAPIDKeys()` de web-push. Conservar la clave privada fuera de Git. Rotar el par requiere volver a suscribir los dispositivos.
 
 Los avisos están habilitados por defecto para cada cuenta en cada dispositivo. El usuario acepta el permiso del navegador desde el diario o en Configuración → Sistema. En iPhone o iPad abrir la aplicación desde la pantalla de inicio. Desactivar los avisos elimina la suscripción del servidor y guarda la preferencia en el navegador. Al cerrar sesión o expirar la sesión se interrumpe el envío. El recordatorio por correo es independiente.
+
+### Primer acceso por invitación
+
+El registro público permite elegir y confirmar la contraseña al crear la cuenta. Para dar de alta a alguien sin una contraseña temporal, ejecutá `node --env-file=.env scripts/invite.mjs usuario --create`. Para renovar una invitación o retirar la contraseña de una cuenta sin correo ni perfil, omití `--create`. Esto cierra las sesiones e invalida los enlaces anteriores de esa cuenta. Entregá el enlace en privado. Vence en 24 horas y se consume al guardar la contraseña. Después se solicita verificar el correo.

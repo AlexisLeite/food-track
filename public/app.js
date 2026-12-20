@@ -6,7 +6,7 @@ import { mountBody, mountGoalProgress } from './body.js';
 import { bindDailyReadout, historyChart } from './history.js';
 import { getGoalProjection, getCalorieLimits, getEstimatedExpenditure, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent } from './nutrition.js';
 import { bindCustomWorkout } from './custom-workout.js';
-import { activateEmail, collectEmail, recover } from './recovery.js';
+import { acceptInvitation, activateEmail, collectEmail, recover } from './recovery.js';
 import { workoutRows, workoutScreen } from './workouts.js';
 import { bindCustomMeal } from './custom-meal.js';
 import * as menu from './diario.js';
@@ -868,7 +868,7 @@ function mount(signal) {
   }
 
   listen(window, 'popstate', () => {
-    if (location.hash.startsWith('#/activar/')) return location.reload();
+    if (/^#\/(activar|invitacion)\//.test(location.hash)) return location.reload();
     if (dialog.open) void closeModal();
     void restoreRoute();
   });
@@ -978,6 +978,11 @@ function mount(signal) {
       form.insertAdjacentHTML('beforeend', '<button type="button" class="text" id="forgot">¿Olvidaste tu contraseña?</button>');
       form.querySelector('#forgot').onclick = () => recover(root, api, renderAuth);
     }
+    if (authMode === 'register') {
+      root.querySelector('#auth-error').insertAdjacentHTML('beforebegin', `
+        <div><label for="confirm-register">Repetí la contraseña</label>
+        <input id="confirm-register" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></div>`);
+    }
     const usernameInput = document.querySelector('#username');
     const trimUsername = () => {
       const trimmed = usernameInput.value.trim();
@@ -993,6 +998,8 @@ function mount(signal) {
       const error = document.querySelector('#auth-error');
       error.hidden = true;
       try {
+        if (authMode === 'register' && form.querySelector('#confirm-register').value !== form.elements.password.value)
+          throw Error('Las contraseñas no coinciden.');
         const data = await api(`/api/${authMode}`, {
           method: 'POST',
           body: Object.fromEntries(new FormData(form))
@@ -2024,6 +2031,9 @@ function mount(signal) {
     }
   });
   async function initialize() {
+    if (location.hash.startsWith('#/invitacion/')) {
+      return acceptInvitation(root, requestApi, location.hash.slice('#/invitacion/'.length));
+    }
     if (location.hash.startsWith('#/activar/')) {
       return activateEmail(root, requestApi, location.hash.slice('#/activar/'.length));
     }

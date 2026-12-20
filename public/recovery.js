@@ -161,3 +161,24 @@ export function recover(root, api, back) {
     }, back);
   }, back);
 }
+
+export function acceptInvitation(root, api, token) {
+  history.replaceState(null, '', location.pathname + location.search);
+  root.setAttribute('aria-busy', 'false');
+  show(root, 'Elegí tu contraseña', `
+    <div><label for="first-password">Contraseña</label>
+      <input type="password" id="first-password" name="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+      <small>Al menos 10 caracteres.</small></div>
+    <div><label for="first-confirm">Repetí la contraseña</label>
+      <input type="password" id="first-confirm" name="confirmPassword" autocomplete="new-password" minlength="10" maxlength="128" required></div>`,
+  'Guardar y continuar', async ({ password, confirmPassword }) => {
+    if (password !== confirmPassword) throw Error('Las contraseñas no coinciden.');
+    try {
+      await api('/api/invitation', { method: 'POST', body: { token, password, confirmPassword } });
+    } catch (error) {
+      if (error.status === 400) throw Error('Este enlace venció o ya se usó. Pedí una nueva invitación.');
+      throw error;
+    }
+    location.replace('/');
+  }, () => location.replace('/'));
+}

@@ -1,3 +1,4 @@
+import { invite } from '../server/invitation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
@@ -145,6 +146,20 @@ test('PostgreSQL app: login, profiles, parallel quotas, durable/retried jobs, re
     assert.equal((await request('/api/password',{method:'PUT',body:{currentPassword:'test-password-123',newPassword:'new-password-123',confirmPassword:'new-password-123'},cookie})).status,200);
     assert.equal((await request('/api/login',{method:'POST',body:{username:'alexis',password:'new-password-123'}})).status,200);
     assert.equal((await request('/api/me',{cookie:b.cookie})).status,200);
+    const issue = () => invite(application.db, 'https://example.com', 'another');
+    await assert.rejects(invite(application.db, 'https://example.com', 'alexis'), /perfil/);
+    const redeem = ({ link }) => request('/api/invitation', { method: 'POST', body: {
+      token: new URL(link).hash.split('/').at(-1), password: 'chosen-password', confirmPassword: 'chosen-password'
+    } });
+    const expired = await issue();
+    assert.equal((await request('/api/me', {cookie:b.cookie})).status, 401);
+    assert.equal((await request('/api/login', {method:'POST',body:{username:'another',password:'test-password-123'}})).status, 401);
+    await application.db.prepare('UPDATE users SET reset_expires=0 WHERE username=?').run('another');
+    assert.equal((await redeem(expired)).status, 400);
+    const invitation = await issue();
+    const results = await Promise.all([redeem(invitation), redeem(invitation)]);
+    assert.deepEqual(results.map(r=>r.status).sort(), [200,400]);
+    assert.equal((await request('/api/me', {cookie:results.find(r=>r.status===200).cookie})).data.user.username, 'another');
   } finally {if(server?.listening)await stop();await target.dispose();await rm(dir,{recursive:true,force:true});}
 });
 

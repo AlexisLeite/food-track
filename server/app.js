@@ -1,3 +1,4 @@
+import { installInvitation } from './invitation.js';
 import { installPush, pushConfig } from './push.js';
 import { brevoSender, installActivation, installRecovery, installVerification } from './recovery.js';
 import { installBody } from './body.js';
@@ -189,14 +190,20 @@ export async function createApplication({
       password
     } = credentials(req);
     const user = await db.prepare('SELECT * FROM users WHERE username=?').get(username);
-    const [salt, encoded] = user ? user.password.split(':') : ['0000000000000000', '0'.repeat(128)];
+    const canLogin = user && /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(user.password);
+    const [salt, encoded] = canLogin ? user.password.split(':') : ['0000000000000000', '0'.repeat(128)];
     const derived = Buffer.from(await scrypt(password, salt, 64));
-    if (!user || !timingSafeEqual(Buffer.from(encoded, 'hex'), derived)) throw fail(401, 'Usuario o contraseña incorrectos.');
-    await newSession(res, user.id);
+    if (!canLogin || !timingSafeEqual(Buffer.from(encoded, 'hex'), derived)) throw fail(401, 'Usuario o contraseña incorrectos.');
+    await transaction(db, async () => {
+      const current = await db.prepare('SELECT password FROM users WHERE id=?' + (db.dialect === 'postgresql' ? ' FOR UPDATE' : '')).get(user.id);
+      if (current?.password !== user.password) throw fail(401, 'Usuario o contraseña incorrectos.');
+      await newSession(res, user.id);
+    });
     res.json({
       user: publicUser(user)
     });
   });
+  installInvitation(app, db, authLimit, fail, newSession);
   installRecovery(app, db, authLimit, sendRecovery, fail);
   installActivation(app, db, authLimit, fail);
   app.use('/api', async (req, res, next) => {
