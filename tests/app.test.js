@@ -47,7 +47,9 @@ test('calorie calculation and impossible deadline limits', () => {
 test('account isolation, persistent options, totals, retry and session revocation', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'foodtrack-test-'));
   let calls = 0;
-  const analyzer = async (_photo, instructions) => {
+  const clarifications = [];
+  const analyzer = async (_photo, instructions, options) => {
+    clarifications.push(options.clarification);
     calls++;
     if (instructions.endsWith('fail')) throw new Error('Prueba de análisis fallido');
     return {
@@ -329,6 +331,7 @@ test('account isolation, persistent options, totals, retry and session revocatio
       cookie: a
     });
     assert.equal(reevaluated.body.meal.analyses.length, 2);
+    assert.deepEqual(clarifications, [false, true]);
     assert.equal(reevaluated.body.meal.selected.calories, 100);
     assert.ok(reevaluated.body.meal.analyses[0].instructions.includes('Sin aceite'));
     await request(`/api/meals/${id}/selection`, {
