@@ -419,6 +419,38 @@ test('workouts are private, authorized, idempotent, confirmed explicitly, persis
       method: 'DELETE',
       cookie: a.cookie
     });
+    const declared = await req('/api/workouts', {
+      method: 'POST',
+      cookie: a.cookie,
+      body: { ...body, description: '500 calorías de fuerza' }
+    });
+    assert.equal(declared.status, 201);
+    assert.deepEqual(declared.body.workout.estimate.options.map(o => o.calories), [500, 500, 500]);
+    const declaredPath = `/api/workouts/${declared.body.workout.id}`;
+    const saved = await req(`${declaredPath}/confirm`, {
+      method: 'PUT',
+      cookie: a.cookie,
+      body: { optionIndex: 1 }
+    });
+    assert.equal(saved.body.workout.calories, 500);
+
+    for (const [instructions, calories] of [['Duró una hora', 500], ['En realidad fueron 450 kcal', 450]]) {
+      const revised = await req(`${declaredPath}/analyze`, {
+        method: 'POST',
+        cookie: a.cookie,
+        body: { instructions }
+      });
+      assert.equal(revised.body.workout.calories, 500);
+      assert.deepEqual(revised.body.workout.estimate.options.map(o => o.calories), [calories, calories, calories]);
+    }
+    const revised = await req(`${declaredPath}/confirm`, {
+      method: 'PUT',
+      cookie: a.cookie,
+      body: { optionIndex: 2 }
+    });
+    assert.equal(revised.body.workout.calories, 450);
+    await req(declaredPath, { method: 'DELETE', cookie: a.cookie });
+
     await application.db.prepare('UPDATE users SET enable_codex_extraction=0 WHERE id=?').run(a.body.user.id);
     assert.equal((await req('/api/workouts', {
       method: 'POST',

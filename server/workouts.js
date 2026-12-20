@@ -1,3 +1,4 @@
+import { declaredCalories } from './declared-calories.js';
 import { transaction } from './database.js';
 import { randomUUID } from 'node:crypto';
 import { profileAt } from './history.js';
@@ -27,13 +28,14 @@ export function workoutEstimate(result, weight) {
     calories: activities.reduce((sum, a) => sum + a.calories, 0)
   };
 }
-export function workoutOptions(result, weight) {
+export function workoutOptions(result, weight, caloriesDeclared = null) {
   if (!Array.isArray(result?.options) || result.options.length !== 3) throw fail(502, 'No se recibieron tres opciones de entrenamiento válidas.');
   const options = result.options.map(option => {
     if (typeof option?.name !== 'string' || !option.name.trim() || option.name.length > 200) throw fail(502, 'La opción de entrenamiento no es válida.');
     return {
       name: option.name,
-      ...workoutEstimate(option, weight)
+      ...workoutEstimate(option, weight),
+      ...(caloriesDeclared === null ? {} : { calories: caloriesDeclared, caloriesDeclared: true })
     };
   });
   return {
@@ -102,7 +104,7 @@ export async function installWorkouts(app, db, withSubmission, analyzer, queue, 
       description,
       weight
     } = job.payload;
-    const estimate = workoutOptions(await analyzer(description), weight);
+    const estimate = workoutOptions(await analyzer(description), weight, declaredCalories(description));
     if ((await db.prepare('SELECT enable_codex_extraction FROM users WHERE id=?').get(job.user_id))?.enable_codex_extraction !== 1) throw fail(403, 'No tenés autorización para usar esta función. Contactá con el administrador.');
     await db.prepare('INSERT INTO workouts(id,user_id,date,description,estimate,created_at) VALUES(?,?,?,?,?,?)').run(job.id, job.user_id, date, description, JSON.stringify(estimate), job.created_at);
     return {
@@ -140,7 +142,8 @@ export async function installWorkouts(app, db, withSubmission, analyzer, queue, 
     };
     const prior = (await db.prepare(`SELECT instructions FROM workout_clarifications WHERE workout_id=? ORDER BY created_at,${db.dialect === 'postgresql' ? 'ordinal' : 'rowid'}`).all(row.id)).map(a => a.instructions);
     const context = `${row.description}\nCorrecciones anteriores: ${JSON.stringify(prior.slice(-10))}\nNueva corrección: ${job.payload.instructions}`;
-    const estimate = workoutOptions(await analyzer(context), JSON.parse(row.estimate).weight);
+    const calories = declaredCalories(row.description, ...prior, job.payload.instructions);
+    const estimate = workoutOptions(await analyzer(context), JSON.parse(row.estimate).weight, calories);
     if ((await db.prepare('SELECT enable_codex_extraction FROM users WHERE id=?').get(job.user_id))?.enable_codex_extraction !== 1) throw fail(403, 'No tenés autorización para usar esta función. Contactá con el administrador.');
     await transaction(db, async () => {
       await db.prepare('INSERT INTO workout_clarifications(id,workout_id,instructions,estimate,created_at) VALUES(?,?,?,?,?)').run(job.id, row.id, job.payload.instructions, JSON.stringify(estimate), new Date().toISOString());
@@ -164,6 +167,7 @@ export async function installWorkouts(app, db, withSubmission, analyzer, queue, 
       estimate = {
         ...estimate,
         ...estimate.options[index],
+        caloriesDeclared: estimate.options[index].caloriesDeclared,
         selectedIndex: index
       };
     }

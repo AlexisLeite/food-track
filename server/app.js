@@ -23,6 +23,7 @@ import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { calculateProfile, validDate, today, withMacroPlan } from './nutrition.js';
+import { declaredCalories } from './declared-calories.js';
 import { analyzePhoto, analyzeDescription, validateAnalysis } from './codex.js';
 import { transcribeAudio } from './audio.js';
 import { summarizeMeals } from '../public/nutrition.js';
@@ -781,7 +782,12 @@ export async function createApplication({
     } = job.payload;
     const prior = (await db.prepare(`SELECT instructions FROM analyses WHERE meal_id=? ORDER BY created_at,${order}`).all(meal.id)).map(a => a.instructions).filter(Boolean);
     const context = prior.length ? `Correcciones anteriores (conservar salvo contradicción explícita): ${JSON.stringify(prior.slice(-10))}. Nueva corrección: ${instructions}` : instructions;
-    const result = meal.photo ? await photoStorage.withFile(meal.photo, file => analyzer(file, context)) : await descriptionAnalyzer((await db.prepare('SELECT description FROM meal_descriptions WHERE meal_id=?').get(meal.id))?.description || '', context);
+    const description = meal.photo ? '' : (await db.prepare('SELECT description FROM meal_descriptions WHERE meal_id=?').get(meal.id))?.description || '';
+    const result = meal.photo ? await photoStorage.withFile(meal.photo, file => analyzer(file, context)) : await descriptionAnalyzer(description, context);
+    const calories = declaredCalories(description, ...prior, instructions);
+    if (calories !== null && calories <= 10000 && Array.isArray(result?.options)) {
+      result.options = result.options.map(option => ({ ...option, calories }));
+    }
     if ((await db.prepare('SELECT enable_codex_extraction FROM users WHERE id=?').get(job.user_id))?.enable_codex_extraction !== 1) throw fail(403, 'No tenés autorización para usar esta función. Contactá con el administrador.');
     await insertAnalysis(meal.id, instructions, result, job.id);
     return {
