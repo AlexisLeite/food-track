@@ -137,7 +137,7 @@ En el modal de una comida, «Repetir comida» permite elegir una fecha y copiar 
 
 El cambio entre los botones de grabar/escribir y el campo de texto usa una transición de 180 ms con desplazamiento, desvanecimiento y ajuste de altura, también al volver. Se conserva el borrador y se respeta reducir movimiento.
 
-Las comidas por foto o texto, las correcciones y el completado de macros usan `gpt-6-luna` en Fast, con razonamiento `none` y sin acceso web. Los entrenamientos mantienen `gpt-6.1-terra` en Fast con razonamiento `low` y búsqueda web.
+Las comidas por foto o texto, las correcciones, el completado de macros y los entrenamientos usan `gpt-6.1-terra` en Fast con razonamiento `low` y búsqueda web.
 
 ## Logs de ejecución
 
@@ -197,7 +197,7 @@ Configuración incluye un modal para cambiar la contraseña con contraseña actu
 
 Comidas (foto, descripción y aclaraciones), estimaciones de entrenamientos y chat fijan explícitamente el razonamiento `low`. El chat usa GPT‑6 Luna; las extracciones conservan su modelo. Todas las solicitudes usan velocidad estándar, con Fast desactivado explícitamente.
 
-Las instrucciones por hilo se leen de `server/meal-instructions.txt` para comidas y de `server/extraction-instructions.txt` para entrenamientos. El modelo interpreta si una cifra corresponde a un ingrediente o al total de la comida. El servidor conserva los valores que devuelve para cada alternativa.
+Las instrucciones por hilo se leen de `server/extraction-instructions.txt` para comidas y entrenamientos. El modelo interpreta si una cifra corresponde a un ingrediente o al total de la comida. El servidor conserva los valores que devuelve para cada alternativa.
 
 Cada hilo desactiva agentes, skills y herramientas ajenas a la estimación. Los hilos de comidas desactivan también la búsqueda web y su proceso auxiliar. El chat y los entrenamientos conservan su configuración independiente.
 
