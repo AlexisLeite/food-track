@@ -28,7 +28,7 @@ async function emailReminders(db, send, date) {
     try {
       await send(email, null, null, 'reminder');
     } catch {
-      console.error('No se pudo enviar un recordatorio de Comida.');
+      console.error('No se pudo enviar un recordatorio de CalorIA.');
       await db.prepare('UPDATE users SET reminder_date=NULL WHERE id=? AND reminder_date=?').run(id, date);
     }
   }

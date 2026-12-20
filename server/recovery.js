@@ -11,21 +11,21 @@ export function brevoSender({ BREVO_API_KEY, BREVO_FROM_EMAIL } = process.env, r
   if (!BREVO_API_KEY || !BREVO_FROM_EMAIL) return null;
   return async (email, username, code, purpose = 'recovery') => {
     const [subject, textContent] = {
-      recovery: ['Recuperá tu contraseña de Comida',
+      recovery: ['Recuperá tu contraseña de CalorIA',
         `Tu código para cambiar la contraseña de ${username} es ${code}. Vence en 15 minutos. No lo compartas. Si no lo pediste, ignorá este correo.`],
-      verification: ['Verificá tu correo en Comida',
-        `Verificá tu correo para la cuenta ${username} en Comida: ${code}\nEl enlace vence en 30 minutos. Si no lo pediste, ignorá este correo.`],
+      verification: ['Verificá tu correo en CalorIA',
+        `Verificá tu correo para la cuenta ${username} en CalorIA: ${code}\nEl enlace vence en 30 minutos. Si no lo pediste, ignorá este correo.`],
       reminder: ['¿Te quedó pendiente registrar tus comidas?',
-        `Hoy todavía no registraste comidas. Podés completar tu diario en ${process.env.APP_ORIGIN || 'https://comida.gim.uy'}/`]
+        `Hoy todavía no registraste comidas. Podés completar tu diario en ${process.env.APP_ORIGIN || 'https://caloria.uy'}/`]
     }[purpose];
     const response = await request('https://api.brevo.com/v3/smtp/email', {
       method: 'POST', signal: AbortSignal.timeout(10000),
       headers: { 'api-key': BREVO_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sender: { name: 'Comida', email: BREVO_FROM_EMAIL }, to: [{ email }],
+        sender: { name: 'CalorIA', email: BREVO_FROM_EMAIL }, to: [{ email }],
         subject, textContent,
         ...(purpose === 'verification' && {
-          htmlContent: `<h2>Comida</h2><p>Confirmá tu correo para la cuenta <strong>${username}</strong>.</p>
+          htmlContent: `<h2>CalorIA</h2><p>Confirmá tu correo para la cuenta <strong>${username}</strong>.</p>
             <p><a href="${code}" style="display:inline-block;padding:14px 22px;background:#161616;color:white;border-radius:10px;text-decoration:none">Verificar mi correo</a></p>
             <p>El enlace es de un solo uso y vence en 30 minutos. Si no lo pediste, ignorá este correo.</p>`
         })
@@ -75,7 +75,7 @@ export function installRecovery(app, db, limit, send, fail) {
 }
 
 // Only a confirmed address can be used for recovery or reminders.
-export function installVerification(app, db, limit, send, fail, origin, allowedOrigins) {
+export function installVerification(app, db, limit, send, fail, origin) {
   app.put('/api/email', limit, async (req, res) => {
     if (!send) throw fail(503, 'Envío de correo no disponible.');
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -89,9 +89,7 @@ export function installVerification(app, db, limit, send, fail, origin, allowedO
       .run(email, hash, now + activationLifetime, req.user.id, now + activationLifetime - 60000);
     if (!result.changes) throw fail(429, 'Esperá un minuto para solicitar otro enlace.');
     try {
-      const requestOrigin = req.get('Origin');
-      const activationOrigin = allowedOrigins.has(requestOrigin) ? requestOrigin : origin;
-      await send(email, req.user.username, new URL('/#/activar/' + token, activationOrigin).href, 'verification');
+      await send(email, req.user.username, new URL('/#/activar/' + token, origin).href, 'verification');
     } catch {
       await db.prepare('UPDATE users SET email_hash=NULL,email_expires=NULL,pending_email=NULL WHERE id=? AND email_hash=?')
         .run(req.user.id, hash);

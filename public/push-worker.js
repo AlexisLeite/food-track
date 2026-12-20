@@ -1,5 +1,5 @@
 self.addEventListener('push', event => {
-  event.waitUntil(self.registration.showNotification('Comida', {
+  event.waitUntil(self.registration.showNotification('CalorIA', {
     body: 'Hoy todavía no registraste comidas. Tocá para abrir tu diario.',
     icon: '/icons/comida-192.png',
     tag: 'comida-diario'

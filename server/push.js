@@ -34,7 +34,7 @@ export function installPush(app, db, fail, config) {
 }
 
 export function pushSender(config) {
-  return config && (subscription => sendNotification(subscription, 'Comida', {
+  return config && (subscription => sendNotification(subscription, 'CalorIA', {
     vapidDetails: config, TTL: 1800, timeout: 10000, topic: 'comida-diario'
   }));
 }
@@ -55,7 +55,7 @@ export async function notifyDevices(db, send, date, now) {
       if ([404, 410].includes(error.statusCode)) {
         await db.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND session_token=?').run(endpoint, session_token);
       } else {
-        console.error('Falló el aviso push de Comida.', error.statusCode);
+        console.error('Falló el aviso push de CalorIA.', error.statusCode);
         await db.prepare('UPDATE push_subscriptions SET reminder_date=NULL WHERE endpoint=? AND session_token=? AND reminder_date=?')
           .run(endpoint, session_token, date);
       }

@@ -1,5 +1,5 @@
 function show(root, title, fields, submit, onSubmit, back, cancel = 'Volver al inicio de sesión') {
-  root.innerHTML = `<section class="auth"><h1>Comida</h1><form class="stack">
+  root.innerHTML = `<section class="auth"><h1>CalorIA</h1><form class="stack">
     <h2>${title}</h2>${fields}
     <p class="error" role="alert" hidden></p><button class="primary" type="submit">${submit}</button>
     <button class="text" type="button">${cancel}</button></form></section>`;
@@ -24,7 +24,7 @@ function show(root, title, fields, submit, onSubmit, back, cancel = 'Volver al i
 
 export function collectEmail(root, api, account, check) {
   function waiting(email) {
-    root.innerHTML = `<section class="auth"><h1>Comida</h1><div class="stack">
+    root.innerHTML = `<section class="auth"><h1>CalorIA</h1><div class="stack">
       <h2>Revisá tu correo</h2>
       <p>Enviamos un enlace a <strong></strong>. Tocá «Verificar mi correo» para continuar. Vence en 30 minutos.</p>
       <small>Esta pantalla se actualizará automáticamente. Si el mensaje no aparece, revisá el spam.</small>
@@ -106,11 +106,11 @@ export function collectEmail(root, api, account, check) {
 export async function activateEmail(root, api, token) {
   history.replaceState(null, '', location.pathname + location.search);
   root.setAttribute('aria-busy', 'false');
-  root.innerHTML = '<section class="auth"><h1>Comida</h1><p role="status">Verificando tu correo…</p></section>';
+  root.innerHTML = '<section class="auth"><h1>CalorIA</h1><p role="status">Verificando tu correo…</p></section>';
   const status = root.querySelector('[role=status]');
   try {
     await api('/api/email/verify', { method: 'POST', body: { token } });
-    status.textContent = 'Correo verificado. Ya podés volver a Comida en tu dispositivo.';
+    status.textContent = 'Correo verificado. Ya podés volver a CalorIA en tu dispositivo.';
     try {
       const { user } = await api('/api/me');
       if (!user.needsEmail) location.replace('/');
@@ -119,10 +119,10 @@ export async function activateEmail(root, api, token) {
     }
   } catch (error) {
     const invalid = error.status === 400;
-    status.textContent = invalid ? 'Este enlace venció o ya se usó. Volvé a Comida para solicitar otro si lo necesitás.'
+    status.textContent = invalid ? 'Este enlace venció o ya se usó. Volvé a CalorIA para solicitar otro si lo necesitás.'
       : 'No pudimos verificar el correo. Intentá de nuevo.';
     const button = document.createElement('button');
-    button.textContent = invalid ? 'Volver a Comida' : 'Reintentar';
+    button.textContent = invalid ? 'Volver a CalorIA' : 'Reintentar';
     button.onclick = () => invalid ? location.replace('/') : activateEmail(root, api, token);
     status.after(button);
   }

@@ -48,13 +48,13 @@ function MobileApp() {
   if (!appUrl) {
     return <View style={styles.message}>
       <Text accessibilityRole="header" style={styles.title}>Falta configurar la dirección</Text>
-      <Text style={styles.text}>Definí EXPO_PUBLIC_APP_URL con la URL HTTPS de Comida y reiniciá Expo.</Text>
+      <Text style={styles.text}>Definí EXPO_PUBLIC_APP_URL con la URL HTTPS de CalorIA y reiniciá Expo.</Text>
     </View>;
   }
 
   if (failed) {
     return <View style={styles.message}>
-      <Text accessibilityRole="header" style={styles.title}>No pudimos cargar Comida</Text>
+      <Text accessibilityRole="header" style={styles.title}>No pudimos cargar CalorIA</Text>
       <Text style={styles.text}>Revisá tu conexión y volvé a intentarlo.</Text>
       <Pressable accessibilityRole="button" style={styles.button} onPress={() => {
         canGoBack.current = false;
@@ -100,7 +100,7 @@ function MobileApp() {
     onRenderProcessGone={() => setFailed(true)}
     startInLoadingState
     renderLoading={() => <View style={styles.loading}>
-      <ActivityIndicator size="large" color="#90cfaa" accessibilityLabel="Cargando Comida" />
+      <ActivityIndicator size="large" color="#90cfaa" accessibilityLabel="Cargando CalorIA" />
     </View>}
     javaScriptEnabled
     domStorageEnabled

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Comida",
+    "name": "CalorIA",
     "slug": "foodtrack-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -14,9 +14,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "uy.gim.comida",
       "infoPlist": {
-        "NSCameraUsageDescription": "Comida usa la cámara para registrar fotos de tus comidas.",
-        "NSMicrophoneUsageDescription": "Comida usa el micrófono para describir comidas y enviar mensajes de voz.",
-        "NSPhotoLibraryUsageDescription": "Comida permite seleccionar fotos para registrar tus comidas.",
+        "NSCameraUsageDescription": "CalorIA usa la cámara para registrar fotos de tus comidas.",
+        "NSMicrophoneUsageDescription": "CalorIA usa el micrófono para describir comidas y enviar mensajes de voz.",
+        "NSPhotoLibraryUsageDescription": "CalorIA permite seleccionar fotos para registrar tus comidas.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -42,7 +42,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Comida lee tus pasos y calorías activas para mostrarte la actividad de hoy.",
+          "NSHealthShareUsageDescription": "CalorIA lee tus pasos y calorías activas para mostrarte la actividad de hoy.",
           "NSHealthUpdateUsageDescription": false,
           "background": false
         }

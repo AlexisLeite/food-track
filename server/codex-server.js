@@ -131,7 +131,7 @@ ${disabled.map(key => `${key} = false`).join('\n')}
         rm(dir, { recursive: true, force: true }).catch(() => {});
       });
       log('spawned', { pid: child.pid });
-      await connection.rpc('initialize', { clientInfo: { name: 'foodtrack', title: 'Comida', version: '1.0.0' } });
+      await connection.rpc('initialize', { clientInfo: { name: 'foodtrack', title: 'CalorIA', version: '1.0.0' } });
       send({ method: 'initialized' });
       connection.initialized = true;
       this.restartDelay = 1000;

@@ -18,7 +18,7 @@ const stopPeriodicFood = startPeriodicFoodWorker(periodicFood);
 const stopReminders = startReminders(db);
 const port = Number(process.env.PORT || 3086);
 const host = process.env.HOST || '127.0.0.1';
-const server = app.listen(port, host, () => console.log(`Foodtrack: http://${host}:${port}`));
+const server = app.listen(port, host, () => console.log(`CalorIA: http://${host}:${port}`));
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => {
   stopAudioArchive();
   stopPhotos();

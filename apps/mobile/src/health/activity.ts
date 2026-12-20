@@ -99,7 +99,7 @@ async function readAndroidActivity(requestAccess: boolean): Promise<ActivityResu
 
 export function readTodayActivity(requestAccess: boolean): Promise<ActivityResult> {
   if (isRunningInExpoGo()) {
-    return Promise.resolve({ status: 'unavailable', message: 'Para conectar la actividad, abrí un build de desarrollo de Comida.' });
+    return Promise.resolve({ status: 'unavailable', message: 'Para conectar la actividad, abrí un build de desarrollo de CalorIA.' });
   }
   if (Platform.OS === 'ios') return readAppleActivity(requestAccess);
   if (Platform.OS === 'android') return readAndroidActivity(requestAccess);

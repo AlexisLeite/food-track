@@ -14,9 +14,9 @@ test('Web Push generates a signed encrypted request without contacting a device'
   const request = generateRequestDetails({
     endpoint: 'https://fcm.googleapis.com/fcm/send/example',
     keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') }
-  }, 'Comida', { vapidDetails: config, TTL: 1800, topic: 'comida-diario' });
+  }, 'CalorIA', { vapidDetails: config, TTL: 1800, topic: 'comida-diario' });
   assert.ok(request.headers.Authorization);
-  assert.equal(request.body.includes('Comida'), false);
+  assert.equal(request.body.includes('CalorIA'), false);
 });
 
 test('device claims are independent of mail, scoped to active sessions, and expire on logout', async t => {
@@ -53,15 +53,15 @@ test('push worker displays a reminder and opens or focuses the diary', async () 
   const calls = [];
   const windows = [];
   const self = { addEventListener: (type, cb) => events[type] = cb,
-    registration: { showNotification: (title, options) => calls.push(options.tag) },
+    registration: { showNotification: (title, options) => calls.push(title, options.tag) },
     clients: { matchAll: async () => windows, openWindow: path => calls.push(path) } };
   runInNewContext(readFileSync(new URL('../public/push-worker.js',import.meta.url),'utf8'), {self, URL});
   const event = { notification: { close() {} }, waitUntil(promise) { this.pending = promise; } };
   events.push(event);
   events.notificationclick(event);
   await event.pending;
-  windows.push({url:'https://comida.gim.uy/',focus:()=>calls.push('focus'),navigate:path=>calls.push(path)});
+  windows.push({url:'https://caloria.uy/',focus:()=>calls.push('focus'),navigate:path=>calls.push(path)});
   events.notificationclick(event);
   await event.pending;
-  assert.deepEqual(calls, ['comida-diario','/#/day','focus','/#/day']);
+  assert.deepEqual(calls, ['CalorIA','comida-diario','/#/day','focus','/#/day']);
 });

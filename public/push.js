@@ -3,7 +3,7 @@ let connection;
 export function bindPush(container, user, api, settings = false) {
   if (!user.pushKey) return;
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-    if (settings) container.textContent = 'Este navegador no admite avisos. En iPhone, agregá Comida a la pantalla de inicio y abrila desde ahí.';
+    if (settings) container.textContent = 'Este navegador no admite avisos. En iPhone, agregá CalorIA a la pantalla de inicio y abrila desde ahí.';
     return;
   }
   const preference = 'comida.push.' + user.id;

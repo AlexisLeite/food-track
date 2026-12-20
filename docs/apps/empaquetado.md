@@ -1,4 +1,4 @@
-# Empaquetado de Comida móvil
+# Empaquetado de CalorIA móvil
 
 ## Alcance y requisitos
 
@@ -41,7 +41,7 @@ coherentes con el origen utilizado; no hace falta cambiar CORS para envolver el 
 
 Revisar `app.json` antes de distribuir:
 
-- Nombre `Comida`, slug `foodtrack-mobile` e identificadores propuestos `uy.gim.comida`.
+- Nombre `CalorIA`, slug `foodtrack-mobile` e identificadores propuestos `uy.gim.comida`.
 - Versión visible, actualmente `1.0.0`. EAS administra los números internos con
   `appVersionSource: remote` y los incrementa en el perfil de producción.
 - Reemplazar los íconos temporales de Expo por íconos propios adecuados para cada plataforma.
@@ -69,7 +69,7 @@ Configurar `EXPO_PUBLIC_APP_URL` en cada ambiente de Expo, por panel o CLI. Ejem
 para producción (el valor queda público dentro de la app):
 
 ```powershell
-npx eas-cli@latest env:set --name EXPO_PUBLIC_APP_URL --value https://comida.gim.uy --environment production --visibility plaintext
+npx eas-cli@latest env:set --name EXPO_PUBLIC_APP_URL --value https://caloria.uy --environment production --visibility plaintext
 ```
 
 Repetir para `development` y `preview` con la URL HTTPS de pruebas elegida. El archivo

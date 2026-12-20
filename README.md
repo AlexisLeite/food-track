@@ -1,4 +1,4 @@
-# Comida
+# CalorIA
 
 Aplicación mínima en español para registrar comidas y calorías, por foto o audio. Login con usuario y contraseña, objetivos individuales, opciones estimadas por Codex e historial de reevaluaciones. «Describir comida» abre el modal con el micrófono listo; la grabación empieza únicamente al pulsar el botón de grabar. Tanto las descripciones como las correcciones muestran dos botones del mismo estilo: «Tocá para grabar» y «Tocá para escribir». Escribir abre un campo con botón de envío; volver conserva el borrador. Stop envía el audio automáticamente, lo transcribe localmente y solicita el análisis. Solo se conserva la transcripción; cerrar el modal cancela la grabación sin enviarla.
 
@@ -33,12 +33,12 @@ El servidor escucha en `127.0.0.1:3086`. Configurar `APP_ORIGIN` con el origen e
 
 ## Publicación en este equipo
 
-- URL: https://comida.gim.uy
+- URL: https://caloria.uy
 - Servicio: `foodtrack.service`, instalado desde `deploy/foodtrack.service`.
 - Checkout: `/repos/foodtrack`.
 - Base: PostgreSQL `foodtrack`, instancia `18/main`, puerto 5432; acceso mediante Prisma 7.
 - Fotos y audios: `/mnt/scraper-db/food-track/`; `DATA_DIR` conserva respaldos y colas locales de archivos.
-- Cloudflare Tunnel: ingress de `comida.gim.uy` a `http://127.0.0.1:3086` en `/etc/cloudflared/config.yml`.
+- Cloudflare Tunnel: ingress de `caloria.uy` y `comida.gim.uy` (redirección 308 a CalorIA para GET y HEAD) a `http://127.0.0.1:3086` en `/etc/cloudflared/config.yml`.
 - DNS: CNAME hacia el túnel existente. Los ingress anteriores se conservan.
 
 ```sh
