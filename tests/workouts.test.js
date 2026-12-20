@@ -327,6 +327,28 @@ test('workouts are private, authorized, idempotent, confirmed explicitly, persis
       body
     })).status, 403);
     await application.db.prepare('UPDATE users SET enable_codex_extraction=1 WHERE id=?').run(a.body.user.id);
+    const manual = (changes = {}, hash) => req('/api/workouts/custom', {
+      method: 'POST', cookie: a.cookie, hash,
+      body: { date: today(), type: 'Bicicleta', minutes: 45, calories: 321, ...changes }
+    });
+    for (const invalid of [{ type: ' ' }, { minutes: 721 }, { minutes: 0 }, { calories: -1 },
+      { calories: '50' }, { date: dateOffset(today(), 1) }]) {
+      assert.equal((await manual(invalid)).status, 400);
+    }
+    const receipt = 'c'.repeat(64);
+    const custom = await manual({}, receipt);
+    assert.equal(custom.status, 201);
+    const entry = custom.body.workout;
+    assert.equal(entry.confirmed, true);
+    assert.equal(entry.calories, 321);
+    assert.deepEqual(entry.estimate.activities, [{ name: 'Bicicleta', minutes: 45, calories: 321 }]);
+    assert.equal((await manual({}, receipt)).body.workout.id, entry.id);
+    assert.equal((await req('/api/workouts', { cookie: a.cookie })).body.workouts.length, 1);
+    const customPath = `/api/workouts/${entry.id}`;
+    assert.equal((await req(customPath, { method: 'DELETE', cookie: b.cookie })).status, 404);
+    assert.equal((await req(customPath + '/analyze', { method: 'POST', cookie: a.cookie, body: { instructions: 'Más' } })).status, 400);
+    assert.equal((await req(customPath, { method: 'DELETE', cookie: a.cookie })).status, 200);
+    assert.equal(calls, 0);
     const hash = 'a'.repeat(64);
     const first = await req('/api/workouts', {
       method: 'POST',

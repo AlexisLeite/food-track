@@ -239,6 +239,25 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
     await page.click('#delete-workout');
     await page.locator('[data-workout]').waitFor({ state: 'detached' });
   });
+  await t.test('custom workout saves the declared burn without an estimate', async () => {
+    await action('describe-workout');
+    await action('custom-workout');
+    await page.click('#custom-workout [data-back]');
+    await action('custom-workout');
+    await page.selectOption('#custom-workout select', 'Otro');
+    await page.locator('#custom-workout [name=activity]').fill('Escalada');
+    await page.fill('#custom-workout [name=minutes]', '45');
+    await page.fill('#custom-workout [name=calories]', '321');
+    await page.click('#custom-workout button[type=submit]');
+    const row = page.locator('[data-workout]').filter({ hasText: 'Escalada' });
+    await row.waitFor();
+    assert.match(await row.innerText(), /45 min/);
+    assert.match(await row.innerText(), /321/);
+    await row.click();
+    assert.doesNotMatch(await page.locator('dialog').innerText(), /MET|NaN/);
+    await page.click('#delete-workout');
+    await row.waitFor({ state: 'detached' });
+  });
   await t.test('history periods and routes survive reloads', async () => {
     await go('history');
     await page.selectOption('#history-range', '90');
