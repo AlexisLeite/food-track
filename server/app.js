@@ -839,10 +839,12 @@ export async function createApplication({
     const {
       instructions
     } = job.payload;
-    const prior = (await db.prepare(`SELECT instructions FROM analyses WHERE meal_id=? ORDER BY created_at,${order}`).all(meal.id)).map(a => a.instructions).filter(Boolean);
+    const analyses = await db.prepare(`SELECT instructions FROM analyses WHERE meal_id=? ORDER BY created_at,${order}`).all(meal.id);
+    const options = { clarification: analyses.length > 0 };
+    const prior = analyses.map(a => a.instructions).filter(Boolean);
     const context = prior.length ? `Correcciones anteriores (conservar salvo contradicción explícita): ${JSON.stringify(prior.slice(-10))}. Nueva corrección: ${instructions}` : instructions;
     const description = meal.photo ? '' : (await db.prepare('SELECT description FROM meal_descriptions WHERE meal_id=?').get(meal.id))?.description || '';
-    const result = meal.photo ? await photoStorage.withFile(meal.photo, file => analyzer(file, context)) : await descriptionAnalyzer(description, context);
+    const result = meal.photo ? await photoStorage.withFile(meal.photo, file => analyzer(file, context, options)) : await descriptionAnalyzer(description, context, options);
     if ((await db.prepare('SELECT enable_codex_extraction FROM users WHERE id=?').get(job.user_id))?.enable_codex_extraction !== 1) throw fail(403, 'No tenés autorización para usar esta función. Contactá con el administrador.');
     await insertAnalysis(meal.id, instructions, result, job.id);
     return {

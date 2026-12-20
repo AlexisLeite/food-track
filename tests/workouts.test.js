@@ -250,7 +250,9 @@ test('workouts are private, authorized, idempotent, confirmed explicitly, persis
   let application,
     server,
     calls = 0;
-  const analyzer = async () => {
+  const clarifications = [];
+  const analyzer = async (_description, { clarification = false } = {}) => {
+    clarifications.push(clarification);
     calls++;
     return alternatives;
   };
@@ -465,6 +467,7 @@ test('workouts are private, authorized, idempotent, confirmed explicitly, persis
       assert.equal(revised.body.workout.calories, 500);
       assert.deepEqual(revised.body.workout.estimate.options.map(o => o.calories), [calories, calories, calories]);
     }
+    assert.deepEqual(clarifications.slice(-3), [false, true, true]);
     const revised = await req(`${declaredPath}/confirm`, {
       method: 'PUT',
       cookie: a.cookie,

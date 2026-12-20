@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { analyzePhoto, analyzeDescription, estimateMissingMacros, analyzeWorkout } from '../server/codex.js';
 
-test('all evaluations reuse one server with isolated Terra fast threads and low reasoning', async () => {
+test('initial estimates use Terra Fast and clarifications use Luna Fast on isolated threads', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'foodtrack-fast-test-'));
   const original = process.env.CODEX_BIN, originalHome = process.env.CODEX_HOME;
   try {
@@ -18,17 +18,17 @@ const config = fs.readFileSync(process.env.CODEX_HOME + '/config.toml', 'utf8');
 for (const value of ['shell_tool = false','apply_patch_freeform = false','project_doc_max_bytes = 0','[agents]','[skills.bundled]','include_instructions = false','code_mode_host = true']) if (!config.includes(value)) process.exit(2);
 fs.appendFileSync(${JSON.stringify(join(dir, 'starts'))}, 'started\\n');
 let seq = 0;
-const threads = new Set(), emit = value => console.log(JSON.stringify(value));
+const threads = new Map(), emit = value => console.log(JSON.stringify(value));
 readline.createInterface({input:process.stdin}).on('line', line => {
  const msg = JSON.parse(line), p = msg.params;
  if (!msg.id) return;
  if (msg.method === 'initialize') emit({id:msg.id,result:{}});
  if (msg.method === 'thread/start') {
-  if(p.model !== 'gpt-6.1-terra' || p.serviceTier !== 'fast' || p.ephemeral !== true || p.config.web_search !== 'live' || p.config.features.fast_mode !== true || p.config.features.code_mode_host !== true || !p.baseInstructions.includes('Tu única herramienta permitida es búsqueda web') || !p.baseInstructions.includes('Uruguay') || !p.baseInstructions.includes('fabricante') || p.baseInstructions.length > 1000) process.exit(3);
-  const id = 'thread-' + (++seq); threads.add(id); emit({id:msg.id,result:{thread:{id}}});
+  if(!['gpt-6.1-terra', 'gpt-6-luna'].includes(p.model) || p.serviceTier !== 'fast' || p.ephemeral !== true || p.config.web_search !== 'live' || p.config.features.fast_mode !== true || p.config.features.code_mode_host !== true || !p.baseInstructions.includes('Tu única herramienta permitida es búsqueda web') || !p.baseInstructions.includes('Uruguay') || !p.baseInstructions.includes('fabricante') || p.baseInstructions.length > 1000) process.exit(3);
+  const id = 'thread-' + (++seq); threads.set(id,p.model); emit({id:msg.id,result:{thread:{id}}});
  }
  if (msg.method === 'turn/start') {
-  if(p.effort !== 'low' || p.serviceTier !== 'fast' || !threads.has(p.threadId) || p.model !== 'gpt-6.1-terra') process.exit(4);
+  if(p.effort !== 'low' || p.serviceTier !== 'fast' || threads.get(p.threadId) !== p.model || !['gpt-6.1-terra', 'gpt-6-luna'].includes(p.model)) process.exit(4);
   if(p.input[0].text.includes('No uses herramientas') || p.input[0].text.includes('No uses otras herramientas')) process.exit(5);
   const schema = p.outputSchema, workout = !!schema.properties.options?.items?.properties?.activities;
   const mealTitles = ['Omelette de tres huevos chicos', 'Costilla de cuadril a la plancha, ensalada y puré de papas', 'Café con leche entera', 'Gramajo', 'repetí exactamente el mismo nombre'];
@@ -59,18 +59,21 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     const records=[];
     await withTokenTracking({record:r=>records.push(structuredClone(r))},async()=>{
     assert.equal((await analyzePhoto(join(dir, 'photo.jpg'))).options[0].calories, 142);
-    assert.equal((await analyzePhoto(join(dir, 'photo.jpg'), 'Dos huevos, sin aceite')).options.length, 3);
+    assert.equal((await analyzePhoto(join(dir, 'photo.jpg'), 'Dos huevos, sin aceite', { clarification: true })).options.length, 3);
     assert.equal((await analyzeDescription('Dos huevos')).options[0].calories, 142);
     assert.equal((await analyzeWorkout('Caminé 30 minutos')).options[0].activities[0].minutes,30);
-    assert.equal((await analyzeDescription('Dos huevos', 'Sin aceite')).options.length, 3);
+    assert.equal((await analyzeDescription('Dos huevos', 'Sin aceite', { clarification: true })).options.length, 3);
+    await analyzeWorkout('Fueron 40 minutos', { clarification: true });
     assert.equal((await estimateMissingMacros(join(dir, 'photo.jpg'), [{ index: 0, calories: 142 }], '') )[0].protein, 12);
     });
-    const final=records.filter(r=>r.status==='completed');assert.equal(final.length,6);
+    const final=records.filter(r=>r.status==='completed');assert.equal(final.length,7);
     assert.ok(final.every(r=>r.usage?.total===1200 && r.usage.cached===800));
-    assert.equal(final.filter(r=>r.source==='workout').length,1);
+    assert.equal(final.filter(r=>r.source==='workout').length,2);
     assert.equal(final.filter(r=>r.source==='photo').length,3);
     assert.equal(final.filter(r=>r.source==='food').length,2);
-    assert.ok(final.every(r=>r.speed==='fast' && r.model==='gpt-6.1-terra'));
+    assert.ok(final.every(r=>r.speed==='fast'));
+    const terra = 'gpt-6.1-terra', luna = 'gpt-6-luna';
+    assert.deepEqual(final.map(r => r.model), [terra, luna, terra, terra, luna, luna, terra]);
     assert.equal((await readFile(join(dir, 'starts'), 'utf8')).trim(), 'started');
   } finally {
     await codexServer.stop();

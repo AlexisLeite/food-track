@@ -166,7 +166,7 @@ export async function installWorkouts(app, db, withSubmission, analyzer, queue, 
     const prior = (await db.prepare(`SELECT instructions FROM workout_clarifications WHERE workout_id=? ORDER BY created_at,${db.dialect === 'postgresql' ? 'ordinal' : 'rowid'}`).all(row.id)).map(a => a.instructions);
     const context = `${row.description}\nCorrecciones anteriores: ${JSON.stringify(prior.slice(-10))}\nNueva corrección: ${job.payload.instructions}`;
     const calories = declaredCalories(row.description, ...prior, job.payload.instructions);
-    const estimate = workoutOptions(await analyzer(context), JSON.parse(row.estimate).weight, calories);
+    const estimate = workoutOptions(await analyzer(context, { clarification: true }), JSON.parse(row.estimate).weight, calories);
     if ((await db.prepare('SELECT enable_codex_extraction FROM users WHERE id=?').get(job.user_id))?.enable_codex_extraction !== 1) throw fail(403, 'No tenés autorización para usar esta función. Contactá con el administrador.');
     await transaction(db, async () => {
       await db.prepare('INSERT INTO workout_clarifications(id,workout_id,instructions,estimate,created_at) VALUES(?,?,?,?,?)').run(job.id, row.id, job.payload.instructions, JSON.stringify(estimate), new Date().toISOString());
