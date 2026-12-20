@@ -15,7 +15,7 @@ import { bindDaySwipe } from './swipe.js?v=20261210-system-account-1';
 import { readApiResponse } from './api-response.js?v=20261117-private-errors-1';
 import { processingMarkup } from './processing.js';
 import { getMacroPlan, getGoalProjection, getCalorieLimits, getEstimatedExpenditure, defaultMaxDailyDeficitPercent, maxDailyDeficitPercent, hasMacros, summarizeMeals } from './nutrition.js?v=20261215-custom-expenditure-1';
-import { historyControls } from './history-controls.js';
+import { historyControls, readHistoryPeriod, saveHistoryPeriod } from './history-controls.js';
 import { mountBody } from './body.js?v=20261214-full-window';
 import { historyChart } from './history.js?v=20261214-full-window';
 import { createVoiceInput } from './voice.js?v=20261218-meal-search-1';
@@ -82,8 +82,8 @@ let audioBusy = false, analysisSource = 'text';
 const voice = createVoiceInput({ toast, onBusyChange: value => { audioBusy = value; } });
 let navigationRequest = 0, pendingDate = null, transitionAnimations = [];
 let week = null;
-let loadedDate = null, dayError = '', historyError = '', historyLoading = false;
-let historyData = null, historyRange = 7, historyEnd = localDate(), historyMetric = 'calories', historyRequest = 0;
+let loadedDate = null, dayError = '', historyError = '';
+let historyData = null, historyRange = 7, historyEnd = localDate(), historyMetric = 'calories';
 function localDate() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 const fmt = value => new Intl.NumberFormat('es-UY').format(value);
@@ -136,7 +136,15 @@ async function api(url, options = {}) {
     }
   }
   const data = await requestApi(url, options);
-  if (data.user && ['/api/me', '/api/login', '/api/register'].includes(url)) { applyTheme(data.user.theme); sectionCache.setUser(data.user.id); sectionCache.setProfile(data.user.profile); }
+  if (data.user && ['/api/me', '/api/login', '/api/register'].includes(url)) {
+    applyTheme(data.user.theme);
+    sectionCache.setUser(data.user.id);
+    sectionCache.setProfile(data.user.profile);
+    bodySelected = false;
+    historyMetric = 'calories';
+    historyRange = readHistoryPeriod(data.user.id, 'consumption');
+    historyEnd = localDate();
+  }
   if (method !== 'GET' && url === '/api/profile') { sectionCache.invalidate(); sectionCache.setProfile(data.profile); historyData = null; week = null; }
   if (method !== 'GET' && (url.startsWith('/api/meals') || url.startsWith('/api/workouts'))) {
     sectionCache.invalidate('day');
@@ -197,7 +205,6 @@ async function switchView(next, date = currentDate) {
   if (next === 'chat' && !user?.canChat) return;
   if (next === 'statistics' && !user?.canViewStatistics) return;
   const request = ++navigationRequest; ++dayRequest; pendingDate = null;
-  const historyLoadRequest = next === 'history' ? ++historyRequest : null;
   const identity = user.id, previous = view, snapshot = snapshotPanel();
   if (next === 'day') {
     const cached = sectionCache.peek(`/api/day?date=${date}`);
@@ -205,7 +212,7 @@ async function switchView(next, date = currentDate) {
     else if (loadedDate !== date) { meals = []; week = null; }
     currentDate = date; loadingDay = loadedDate !== date; dayError = '';
   }
-  if (next === 'history') { historyData = sectionCache.peek(`/api/history?days=${historyRange}&end=${historyEnd}`) || null; historyLoading = true; historyError = ''; }
+  if (next === 'history') { historyData = sectionCache.peek(`/api/history?days=${historyRange}&end=${historyEnd}`) || null; historyError = ''; }
   view = next; render();
   if (next === 'day') mobileActivity.refresh();
   const order = ['day', 'workouts', 'history', 'settings', 'chat', 'statistics'];
@@ -216,15 +223,15 @@ async function switchView(next, date = currentDate) {
   root.setAttribute('aria-busy', 'true');
   try {
     const [data] = await Promise.all([api(next === 'day' ? `/api/day?date=${date}` : `/api/history?days=${historyRange}&end=${historyEnd}`), motion]);
-    if (request !== navigationRequest || user?.id !== identity || (next === 'history' && historyLoadRequest !== historyRequest)) return;
+    if (request !== navigationRequest || user?.id !== identity) return;
     if (next === 'day') { meals = data.meals; week = data.week || null; loadedDate = date; loadingDay = false; }
-    else { historyData = data; historyLoading = false; if (bodySelected) return; }
+    else { historyData = data; if (bodySelected) return; }
     render();
   } catch (error) {
     await motion;
     if (request !== navigationRequest || user?.id !== identity) return;
     if (next === 'day') { loadingDay = false; if (loadedDate !== date) dayError = error.message; }
-    else { historyLoading = false; historyError = error.message; if (bodySelected) return; }
+    else { historyError = error.message; if (bodySelected) return; }
     render(); toast(error.message, true);
   } finally { if (request === navigationRequest) root.setAttribute('aria-busy', 'false'); }
 }
@@ -263,7 +270,7 @@ function renderHistory() {
   if (bodySelected) {
     root.innerHTML = `${header('Historia')}<div class="view-panel">${tabs}<section class="history-panel" id="body-history"></section></div>`;
     root.querySelector('.body-tabs button').onclick = switchHistoryTab;
-    mountBody(root.querySelector('#body-history'), { api, toast });
+    mountBody(root.querySelector('#body-history'), { api, toast, userId: user.id });
     syncDock();
     return;
   }
@@ -272,16 +279,15 @@ function renderHistory() {
   syncDock();
   root.querySelector('.body-tabs button:last-child').onclick = switchHistoryTab;
   document.querySelector('#history-metric').onchange = e => { historyMetric = e.target.value; renderHistory(); };
-  for (const id of ['history-range', 'history-end']) document.getElementById(id).onchange = async () => {
-    const days = Number(document.querySelector('#history-range').value), end = document.querySelector('#history-end').value;
-    if (!end) return;
-    const request = ++historyRequest; const identity = user?.id;
-    try {
-      const data = await api(`/api/history?days=${days}&end=${end}`);
-      if (request !== historyRequest || view !== 'history' || user?.id !== identity) return;
-      historyData = data; historyRange = days; historyEnd = end; historyLoading = false; historyError = '';
-      if (!bodySelected) renderHistory();
-    } catch (e) { if (view === 'history' && !bodySelected && request === historyRequest) { renderHistory(); toast(e.message, true); } }
+  document.querySelector('#history-range').onchange = event => {
+    historyRange = Number(event.target.value);
+    saveHistoryPeriod(user.id, 'consumption', historyRange);
+    void switchView('history');
+  };
+  document.querySelector('#history-end').onchange = event => {
+    if (!event.target.value) return;
+    historyEnd = event.target.value;
+    void switchView('history');
   };
 }
 
@@ -1158,7 +1164,7 @@ document.addEventListener('click', async e => {
           statistics = null; statisticsUsername = ''; statisticsError = ''; statisticsRequest++;
           workoutsData = null; workoutDate = localDate();
           meals = []; week = null; loadedDate = null;
-          dayRequest++; navigationRequest++; historyRequest++; historyData = null;
+          dayRequest++; navigationRequest++; historyData = null;
           closeModal();
           render();
         } finally {

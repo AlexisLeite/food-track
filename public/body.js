@@ -1,5 +1,5 @@
 import { calendarGuides } from './calendar-guides.js';
-import { historyControls } from './history-controls.js';
+import { historyControls, readHistoryPeriod, saveHistoryPeriod } from './history-controls.js';
 import { smoothChartPath } from './chart-path.js?v=20261023-smooth-lines-1';
 
 const metrics = [['both', 'Peso y grasa'], ['weight', 'Peso'], ['fat', 'Grasa est.']];
@@ -69,8 +69,8 @@ function chart(records, goals, start, end, metric, period) {
     ${grid}${guides}${dates}${target}${series('weight',left)}${series('fat',right)}</svg>`;
 }
 
-export function mountBody(container, { api, toast }) {
-  let period = 30;
+export function mountBody(container, { api, toast, userId }) {
+  let period = readHistoryPeriod(userId, 'body');
   let until = now().slice(0,10);
   let metric = 'both';
   let history;
@@ -100,7 +100,7 @@ export function mountBody(container, { api, toast }) {
     const showFat = metric !== 'weight';
     const title = metric === 'fat' ? 'Grasa estimada' : metrics.find(([key]) => key === metric)[1];
     const unit = metric === 'both' ? 'kg y %' : showWeight ? 'kg' : '%';
-    container.innerHTML = `${historyControls(metrics, metric, period, until, true)}
+    container.innerHTML = `${historyControls(metrics, metric, period, until, 'body')}
       <figure class="history-chart body-plot">
         <figcaption>${title} <span class="muted">(${unit})</span></figcaption>
         ${chart(records,history.goals,start,end,metric,period)}
@@ -153,7 +153,11 @@ export function mountBody(container, { api, toast }) {
       button.onclick = () => select(Number(button.dataset.reading));
     }
     container.querySelector('#history-metric').onchange = event => { metric = event.target.value; render(); };
-    container.querySelector('#history-range').onchange = event => { period = Number(event.target.value); render(); };
+    container.querySelector('#history-range').onchange = event => {
+      period = Number(event.target.value);
+      saveHistoryPeriod(userId, 'body', period);
+      render();
+    };
     container.querySelector('#history-end').onchange = event => {
       if (event.target.value) until = event.target.value;
       render();
