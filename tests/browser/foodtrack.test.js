@@ -68,6 +68,7 @@ test('Foodtrack browser workflows', async (t) => {
     dataDir,
     origin: baseURL,
     requireEmail: true,
+    push: { publicKey: 'browser-test-key' },
     sendRecovery: async (email, username, code) => deliveries.push({ email, username, code }),
     analyzer: analyzeMeal,
     descriptionAnalyzer: analyzeMeal,
@@ -124,6 +125,17 @@ test('Foodtrack browser workflows', async (t) => {
   db.prepare("UPDATE users SET enable_codex_extraction=1 WHERE username='alexis'").run();
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => localStorage.getItem('mockPermission') || 'default' });
+    Notification.requestPermission = async () => {
+      localStorage.setItem('mockPermission', 'granted');
+      return 'granted';
+    };
+    PushManager.prototype.getSubscription = async () => null;
+    PushManager.prototype.subscribe = async () => ({ toJSON: () => ({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/test', keys: { p256dh: 'a'.repeat(87), auth: 'b'.repeat(22) }
+    }) });
+  });
   const saveCoverage = await collectCoverage(page, baseURL);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -292,6 +304,20 @@ test('Foodtrack browser workflows', async (t) => {
     await go('settings');
     await page.locator('[data-settings-section=sistema]').click();
     await reload('settings/sistema', '#settings-sistema');
+    const push = page.locator('#push-settings');
+    await push.getByText('Permitir avisos').click();
+    await push.getByText('Activados', { exact: true }).waitFor();
+    const countDevices = () => db.prepare('SELECT count(*) AS n FROM push_subscriptions').get().n;
+    assert.equal(countDevices(), 1);
+    await push.getByText('Desactivar', { exact: true }).click();
+    await push.getByText('Desactivados', { exact: true }).waitFor();
+    assert.equal(countDevices(), 0);
+    await reload('settings/sistema', '#settings-sistema');
+    await push.getByText('Activar', { exact: true }).click();
+    await push.getByText('Activados', { exact: true }).waitFor();
+    assert.equal(countDevices(), 1);
+    const bad = await api.put('/api/push', { headers, data: { endpoint: 'http://localhost/' } });
+    assert.equal(bad.status(), 400);
     await page.selectOption('#theme-select', 'light');
     await page.locator('html[data-theme=light]').waitFor();
     await action('change-password');

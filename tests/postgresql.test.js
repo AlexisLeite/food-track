@@ -25,6 +25,7 @@ async function isolatedDatabase() {
     await connection.query(await readFile(new URL('../prisma/migrations/20261109213000_postgresql/migration.sql',import.meta.url),'utf8'));
     await connection.query(await readFile(new URL('../prisma/migrations/20261124120000_periodic_food/migration.sql',import.meta.url),'utf8'));
     await connection.query(await readFile(new URL('../prisma/migrations/20261220120000_recovery/migration.sql',import.meta.url),'utf8'));
+    await connection.query(await readFile(new URL('../prisma/migrations/20261220130000_push/migration.sql',import.meta.url),'utf8'));
   } finally { connection.release(); }
   const scoped = new URL(url); scoped.searchParams.set('schema',schema);
   return { url:scoped.toString(), async dispose() { await pool.query(`DROP SCHEMA "${schema}" CASCADE`); await pool.end(); } };

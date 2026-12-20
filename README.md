@@ -261,3 +261,9 @@ Las cuentas sin correo, incluso en sesiones ya abiertas, deben confirmar un cód
 En producción, configurar `FOODTRACK_REMINDERS=true`. Desde las 21:00 de America/Montevideo y durante esa hora, el servidor comprueba cada minuto si hay cuentas con correo verificado sin filas en el diario de comidas de la fecha local. Marca el día antes del envío para prevenir duplicados en reinicios. Reintenta si Brevo devuelve un error.
 
 Para probar el envío, salir, elegir «¿Olvidaste tu contraseña?» e ingresar el usuario. El código de un solo uso vence en 15 minutos. Se admite un envío por minuto por cuenta. El cambio cierra todas las sesiones.
+
+### Avisos push del diario
+
+Usar HTTPS y configurar `FOODTRACK_REMINDERS=true`, `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` en el servidor. Generar el par una sola vez con `generateVAPIDKeys()` de web-push. Conservar la clave privada fuera de Git. Rotar el par requiere volver a suscribir los dispositivos.
+
+Los avisos están habilitados por defecto para cada cuenta en cada dispositivo. El usuario acepta el permiso del navegador desde el diario o en Configuración → Sistema. En iPhone o iPad abrir la aplicación desde la pantalla de inicio. Desactivar los avisos elimina la suscripción del servidor y guarda la preferencia en el navegador. Al cerrar sesión o expirar la sesión se interrumpe el envío. El recordatorio por correo es independiente.
