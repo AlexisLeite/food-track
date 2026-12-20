@@ -64,12 +64,8 @@ export async function createApplication({
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
-  if (origin === 'https://caloria.uy') {
-    app.use((req, res, next) => {
-      if (req.get('host') !== 'comida.gim.uy' || !['GET', 'HEAD'].includes(req.method)) return next();
-      return res.redirect(308, origin + req.originalUrl);
-    });
-  }
+  const allowedOrigins = new Set([origin]);
+  if (origin === 'https://caloria.uy') allowedOrigins.add('https://comida.gim.uy');
   app.use((req, res, next) => {
     if (!req.path.startsWith('/api/')) return next();
     const requestId = randomUUID(),
@@ -110,7 +106,7 @@ export async function createApplication({
       'Permissions-Policy': 'camera=(self), microphone=(self)'
     });
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && (req.get('X-Foodtrack') !== '1' || req.get('Origin') && req.get('Origin') !== origin)) return next(fail(403, 'Petición no permitida. Recargá la página.'));
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && (req.get('X-Foodtrack') !== '1' || req.get('Origin') && (!allowedOrigins.has(req.get('Origin')) || allowedOrigins.size > 1 && new URL(req.get('Origin')).host !== req.get('host')))) return next(fail(403, 'Petición no permitida. Recargá la página.'));
     next();
   });
   app.use('/api/chat', express.json({
@@ -245,7 +241,7 @@ export async function createApplication({
     today: today()
   }));
   installPush(app, db, fail, push);
-  installVerification(app, db, authLimit, sendRecovery, fail, origin);
+  installVerification(app, db, authLimit, sendRecovery, fail, origin, allowedOrigins);
   app.put('/api/password', authLimit, async (req, res) => {
     const {
       currentPassword,

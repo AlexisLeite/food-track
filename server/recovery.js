@@ -75,7 +75,7 @@ export function installRecovery(app, db, limit, send, fail) {
 }
 
 // Only a confirmed address can be used for recovery or reminders.
-export function installVerification(app, db, limit, send, fail, origin) {
+export function installVerification(app, db, limit, send, fail, origin, allowedOrigins) {
   app.put('/api/email', limit, async (req, res) => {
     if (!send) throw fail(503, 'Envío de correo no disponible.');
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -89,7 +89,9 @@ export function installVerification(app, db, limit, send, fail, origin) {
       .run(email, hash, now + activationLifetime, req.user.id, now + activationLifetime - 60000);
     if (!result.changes) throw fail(429, 'Esperá un minuto para solicitar otro enlace.');
     try {
-      await send(email, req.user.username, new URL('/#/activar/' + token, origin).href, 'verification');
+      const requestOrigin = req.get('Origin');
+      const activationOrigin = allowedOrigins.has(requestOrigin) ? requestOrigin : origin;
+      await send(email, req.user.username, new URL('/#/activar/' + token, activationOrigin).href, 'verification');
     } catch {
       await db.prepare('UPDATE users SET email_hash=NULL,email_expires=NULL,pending_email=NULL WHERE id=? AND email_hash=?')
         .run(req.user.id, hash);
