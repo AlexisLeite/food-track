@@ -54,7 +54,7 @@
   margin: 5px 0 0;
   font-variant-numeric: tabular-nums;
 }
-.nutrients dd span {
+.nutrients dd > span {
   white-space: nowrap;
 }
 .nutrients b {
@@ -140,7 +140,7 @@
   .budget-week {
     font-size: 13px;
   }
-  .nutrients dd span {
+  .nutrients dd > span {
     display: block;
   }
   .food-row {
@@ -167,4 +167,44 @@
   color: var(--muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+.journal button.budget-day {
+  display: block;
+  margin: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  font-weight: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.budget-day[aria-pressed=true] .unit {
+  display:inline-block;
+  text-align:left;
+  line-height:1.1;
+  max-width:6em;
+  font-size:12px;
+}
+.food-row {
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+.food-row img { -webkit-user-drag:none; }
+.quick-meal .meal-actions {display:grid;grid-template-columns:1fr}
+
+.quick-meal button[data-action] {
+  min-height: 46px;
+  padding: 8px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 500;
+  color: inherit;
+}
+
+/* El dedo puede seguir apoyado cuando aparece el menú de la comida. */
+#meal-dialog:has(.quick-meal),
+#meal-dialog:has(.quick-meal) * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }

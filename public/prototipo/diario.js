@@ -21,14 +21,50 @@ export function navigation(sections) {
   return `<nav class="bottom-nav" aria-label="Secciones" data-sections="${sections.length}">${sections.map(([section, label]) => `<button type="button" class="bottom-nav-button" data-action="${section}" aria-label="${label}" title="${label}" ${section === 'day' ? 'aria-current="page"' : ''} ${section !== 'day' ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[section]}</svg></button>`).join('')}</nav>`;
 }
 
-function budget(period, consumed, target, maintenance, placeholder = '') {
+function number(key,value,placeholder='') {
+  return placeholder || !Number.isFinite(value) ? placeholder || '—' :
+    `<span data-counter="${key}" data-value="${value}">${fmt(value)}</span>`;
+}
+
+function budget(period, consumed, target, maintenance, placeholder = '', available = false) {
+  const daily = period === 'day';
   const exceeded = consumed > target && Number.isFinite(maintenance);
   const status = placeholder ? '' : calorieBudgetClass(consumed, target, maintenance);
-  return `<div class="budget-${period} ${status}">
-  <span class="sr-only">${period === 'day' ? 'Día' : 'Semana de domingo a sábado'} · Consumo </span><b>${placeholder || fmt(consumed)}</b>
-  ${exceeded ? `<span> / <span class="sr-only">mantenimiento </span>${fmt(maintenance)}</span>` : ''}
-  <span> / <span class="sr-only">objetivo </span>${exceeded ? `<s>${fmt(target)}</s>` : fmt(target)}</span> <span class="unit">kcal</span>
- </div>`;
+  const remaining = available && Number.isFinite(target);
+  const amount = remaining ? target - consumed : consumed;
+  const tag = daily ? 'button' : 'div';
+  const toggle = daily ? `type="button" data-action="toggle-calories" aria-pressed="${remaining}" title="${remaining?'Ver consumidas':'Ver disponibles'}" ${placeholder || !Number.isFinite(target)?'disabled':''}` : '';
+  return `<${tag} ${toggle} class="budget-${period} ${status}">
+  <span class="sr-only">${daily ? 'Día' : 'Semana de domingo a sábado'} · ${remaining?'Saldo':'Consumo'} </span><b>${number(period,amount,placeholder)}</b>
+  ${exceeded ? `<span> / <span class="sr-only">mantenimiento </span>${number(period+'-maintenance',maintenance)}</span>` : ''}
+  <span> / <span class="sr-only">objetivo </span>${exceeded ? `<s>${number(period+'-target',target)}</s>` : number(period+'-target',target)}</span> <span class="unit">kcal${remaining?' disponibles':''}</span>
+ </${tag}>`;
+}
+
+export function animateCounters(root, previous) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const changes = [];
+  for (const el of root.querySelectorAll('[data-counter]')) {
+    const start = previous.get(el.dataset.counter);
+    const end = Number(el.dataset.value);
+    if (Number.isFinite(start) && start !== end) changes.push({ el, start, end });
+  }
+  if (!changes.length) return;
+  const from = performance.now();
+  let lastStep = -1;
+  function frame(now) {
+    if (!changes[0].el.isConnected) return;
+    const step = Math.min(3, Math.max(0, Math.floor((now - from) / 50)));
+    if (step === lastStep) return requestAnimationFrame(frame);
+    lastStep = step;
+    const t = step / 3;
+    for (const {el,start,end} of changes) {
+      const value = end + (start-end)*(1-t)**3;
+      el.textContent = fmt(t===1 ? end : Number.isInteger(start) && Number.isInteger(end) ? Math.round(value) : value);
+    }
+    if (t<1) requestAnimationFrame(frame);
+  }
+  frame(from);
 }
 
 function macros(totals, plan, placeholder) {
@@ -40,7 +76,7 @@ function macros(totals, plan, placeholder) {
   ]
     .map(
       ([key, label]) => `
-  <div><dt>${label}</dt><dd><b>${placeholder || (missing ? '—' : fmt(totals[key]))}</b> <span>/ ${fmt(plan[key])} g</span></dd></div>`
+  <div><dt>${label}</dt><dd><b>${number(key,totals[key],placeholder || (missing ? '—' : ''))}</b> <span>/ ${number(key+'-target',plan[key])} g</span></dd></div>`
     )
     .join('')}</dl>
   ${totals.missingMacros ? '<p class="macro-note">Hay comidas con macros pendientes.</p>' : ''}`;
@@ -83,13 +119,13 @@ export function diary({
   uploading,
   photoFormats,
   progress,
-  exerciseSummary
+  exerciseSummary, available = false
 }) {
   const placeholder = loading ? '…' : error ? '—' : '';
   const disabled = uploading ? 'disabled' : '';
   return `<div class="day-panel journal">
   <div class="calories energy" aria-live="polite">
-   ${budget('day', totals.calories, target, maintenance, placeholder)}
+   ${budget('day', totals.calories, target, maintenance, placeholder, available)}
    ${budget('week', week?.total, week?.target, week?.maintenance)}
    ${progress}
    ${exerciseSummary ? `<small>${exerciseSummary}</small>` : ''}

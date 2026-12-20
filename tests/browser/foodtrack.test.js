@@ -124,6 +124,7 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
   page.on('pageerror', (e) => errors.push(e.message));
   const go = (section) => page.locator(`.bottom-nav [data-action="${section}"]`).click();
   async function check(hash, selector) {
+    await page.waitForURL(url => url.hash === "#/" + hash);
     await page.locator(selector).waitFor();
     assert.equal(new URL(page.url()).hash, '#/' + hash);
   }
@@ -223,6 +224,20 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
   await reload('day/' + yesterday, '#day-date');
   assert.equal(await page.inputValue('#day-date'), yesterday);
   if (entry === '/prototipo/') {
+    await t.test('adjacent days render synchronously from the preload in both directions', async () => {
+      const dates = [dateOffset(yesterday, -1), today()];
+      const ready = dates.map(date => page.waitForResponse(r => r.url().endsWith('/api/day?date=' + date)));
+      await page.reload();
+      await Promise.all(ready);
+      await page.waitForFunction(dates => dates.every(date =>
+        performance.getEntriesByType('resource').some(e => e.name.endsWith('/api/day?date=' + date))
+      ), dates);
+      const visited = await page.evaluate(() => ['prev', 'next', 'next', 'prev'].map(action => {
+        document.querySelector(`[data-action="${action}"]`).click();
+        return document.querySelector('#day-date').value;
+      }));
+      assert.deepEqual(visited, [dates[0], yesterday, dates[1], yesterday]);
+    });
     await t.test('only the diary opens, including through back navigation and hot updates', async () => {
       assert.equal(await page.locator('.bottom-nav-button:disabled').count(), 5);
       assert.equal(await page.locator('.bottom-nav').evaluate(el => el.offsetHeight), 48);
@@ -233,11 +248,29 @@ for (const entry of ['/', '/prototipo/']) test('Foodtrack browser workflows ' + 
       await action('describe');
       await action('write-food');
       await page.fill('dialog textarea', 'Prueba');
-      await page.evaluate(async () => {
-        const detail = await import('/prototipo/diario.js?v=2');
-        window.dispatchEvent(new CustomEvent('diary-update', { detail }));
-      });
+      // A hot replacement must tolerate a meter from an earlier SVG layout.
+      await page.evaluate(() => document.querySelector('.calorie-goal-target').removeAttribute('transform'));
+      const source = await readFile(new URL('../../public/prototipo/app.js', import.meta.url), 'utf8');
+      await page.route('**/prototipo/hot.js*', route => route.fulfill({
+        contentType: 'text/javascript',
+        body: source.replace("modalHeader('Describir comida')", "modalHeader('Descripción actualizada')")
+      }));
+      await page.route('**/prototipo/watch.json*', route => route.fulfill({
+        json: { js: '1111111111111111', css: '2222222222222222', shell: '3333333333333333' }
+      }));
+      await page.getByText('Descripción actualizada').waitFor();
       assert.equal(await page.inputValue('dialog textarea'), 'Prueba');
+      await action('close');
+      await page.locator('dialog').waitFor({ state: 'hidden' });
+      await page.locator('[data-meal]').first().hover();
+      await page.mouse.down();
+      const actions = page.locator('.quick-meal button[data-action]');
+      await actions.first().waitFor();
+      assert.equal(await actions.evaluateAll(buttons => new Set(buttons.map(b => getComputedStyle(b).color)).size), 1);
+      assert.equal(await page.locator('.quick-meal svg').count(), 0);
+      assert.equal(await actions.first().evaluate(el => getComputedStyle(el).userSelect), 'none');
+      assert.equal(await actions.filter({ hasText: /Repetir desde hoy|Dejar de repetir/ }).isVisible(), true);
+      await page.mouse.up();
       await action('close');
       await page.goBack();
       await check('day/' + yesterday, '#day-date');
