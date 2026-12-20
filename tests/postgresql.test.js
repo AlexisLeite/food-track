@@ -163,7 +163,7 @@ test('daily meals are copied once, survive source deletion and can cancel future
     const dateCreated = new Date().toISOString();
     const credentials = new Map();
     for (const id of ['owner', 'other']) {
-      await db.prepare('INSERT INTO users(id,username,password) VALUES(?,?,?)').run(id, id, 'unused');
+      await db.prepare('INSERT INTO users(id,username,password,email) VALUES(?,?,?,?)').run(id, id, 'unused', id + '@example.com');
       const token = randomBytes(32).toString('hex');
       credentials.set(id, token);
       await db.prepare('INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)')

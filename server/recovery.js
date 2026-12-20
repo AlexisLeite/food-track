@@ -74,7 +74,7 @@ export function installVerification(app, db, limit, send, fail) {
     if (!send) throw fail(503, 'Envío de correo no disponible.');
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (email.length > 254 || !/^[^\s@<>:,;]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(email)) throw fail(400, 'Correo inválido.');
-    if (!req.user.require_email || req.user.email) throw fail(409, 'Iniciá sesión nuevamente.');
+    if (req.user.email) throw fail(409, 'Iniciá sesión nuevamente.');
     const code = randomInt(1000000).toString().padStart(6, '0');
     const hash = digest(req.sessionHash, code);
     const now = Date.now();

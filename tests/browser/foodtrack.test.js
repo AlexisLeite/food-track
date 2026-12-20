@@ -102,7 +102,7 @@ test('Foodtrack browser workflows', async (t) => {
   for (const username of ['bobby', 'alexis']) {
     const registration = await api.post('/api/register', { headers, data: { username, password } });
     assert.ok(registration.ok(), await registration.text());
-    db.exec('UPDATE sessions SET require_email=0');
+    db.prepare('UPDATE users SET email=? WHERE username=?').run(username + '@example.com', username);
     const response = await api.put('/api/profile', {
       headers,
       data: {
@@ -119,7 +119,8 @@ test('Foodtrack browser workflows', async (t) => {
     });
     assert.ok(response.ok(), await response.text());
   }
-  db.exec('UPDATE sessions SET require_email=1');
+  // Reproduce sessions created before verification was introduced.
+  db.exec('UPDATE users SET email=NULL; UPDATE sessions SET require_email=0');
   db.prepare("UPDATE users SET enable_codex_extraction=1 WHERE username='alexis'").run();
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -182,6 +183,9 @@ test('Foodtrack browser workflows', async (t) => {
     await page.fill('#verification', delivery.code);
     await page.click('form button[type=submit]');
   }
+  await page.locator('#email').waitFor();
+  await saveCoverage(true);
+  await page.reload();
   await verifyEmail('alexis@example.com');
 
   await check('day', '#day-date');

@@ -136,7 +136,7 @@ export async function createApplication({
       path: '/'
     });
   }
-  const publicUser = user => !user.email && (user.require_email ?? requireEmail)
+  const publicUser = user => requireEmail && !user.email
     ? { id: user.id, username: user.username, needsEmail: true, theme: user.theme }
     : ({
     id: user.id,
@@ -195,9 +195,9 @@ export async function createApplication({
   installRecovery(app, db, authLimit, sendRecovery, fail);
   app.use('/api', async (req, res, next) => {
     const token = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('foodtrack_session='))?.slice(18);
-    const user = token && (await db.prepare('SELECT users.*,sessions.require_email FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=? AND sessions.expires>?').get(hash(token), Date.now()));
+    const user = token && (await db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=? AND sessions.expires>?').get(hash(token), Date.now()));
     if (!user) return next(fail(401, 'Iniciá sesión para continuar.'));
-    if (user.require_email && !user.email && !['/me', '/logout', '/email', '/email/verify'].includes(req.path)) {
+    if (requireEmail && !user.email && !['/me', '/logout', '/email', '/email/verify'].includes(req.path)) {
       return next(fail(403, 'Verificá tu correo para continuar.'));
     }
     req.user = user;

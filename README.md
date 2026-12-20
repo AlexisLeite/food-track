@@ -256,7 +256,7 @@ entrenamientos, chat, estadísticas y persistencia tras reiniciar la aplicación
 
 Ejecutar `npm run db:migrate` antes de arrancar la nueva versión. En el entorno del servidor configurar `BREVO_API_KEY` con permiso Transactional email → All y `BREVO_FROM_EMAIL` con el remitente verificado en Brevo. Reiniciar el servicio. No incluir la clave en el cliente ni en Git. Mantener el hostname de la web en el túnel de Cloudflare. El envío por API no requiere un CNAME de enlaces personalizados.
 
-Las sesiones previas a la migración se mantienen. Al registrarse o volver a iniciar sesión, las cuentas sin correo deben confirmar un código de seis dígitos antes de acceder al diario. El código vence en 15 minutos y solo sirve en la misma sesión. La dirección se guarda como verificada después de confirmar el código.
+Las cuentas sin correo, incluso en sesiones ya abiertas, deben confirmar un código de seis dígitos antes de acceder al diario. El código vence en 15 minutos y solo sirve en la misma sesión. La dirección se guarda como verificada después de confirmar el código.
 
 En producción, configurar `FOODTRACK_REMINDERS=true`. Desde las 21:00 de America/Montevideo y durante esa hora, el servidor comprueba cada minuto si hay cuentas con correo verificado sin filas en el diario de comidas de la fecha local. Marca el día antes del envío para prevenir duplicados en reinicios. Reintenta si Brevo devuelve un error.
 
