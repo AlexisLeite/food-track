@@ -16,7 +16,7 @@ export function brevoSender({ BREVO_API_KEY, BREVO_FROM_EMAIL } = process.env, r
       verification: ['Verificá tu correo en Comida',
         `Verificá tu correo para la cuenta ${username} en Comida: ${code}\nEl enlace vence en 30 minutos. Si no lo pediste, ignorá este correo.`],
       reminder: ['¿Te quedó pendiente registrar tus comidas?',
-        'Hoy todavía no registraste comidas. Podés completar tu diario en https://comida.gim.uy/']
+        `Hoy todavía no registraste comidas. Podés completar tu diario en ${process.env.APP_ORIGIN || 'https://comida.gim.uy'}/`]
     }[purpose];
     const response = await request('https://api.brevo.com/v3/smtp/email', {
       method: 'POST', signal: AbortSignal.timeout(10000),

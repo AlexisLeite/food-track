@@ -64,6 +64,12 @@ export async function createApplication({
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
+  if (origin === 'https://caloria.uy') {
+    app.use((req, res, next) => {
+      if (req.get('host') !== 'comida.gim.uy' || !['GET', 'HEAD'].includes(req.method)) return next();
+      return res.redirect(308, origin + req.originalUrl);
+    });
+  }
   app.use((req, res, next) => {
     if (!req.path.startsWith('/api/')) return next();
     const requestId = randomUUID(),
