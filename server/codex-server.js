@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
-import { mkdtemp, copyFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, copyFile, writeFile, readFile, rm } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,12 @@ const disabled = ['shell_tool', 'unified_exec', 'shell_snapshot', 'code_mode',
   'browser_use', 'computer_use', 'view_image', 'image_generation', 'memories', 'skill_search',
   'workspace_dependencies', 'remote_plugin', 'goals', 'sleep_tool', 'tool_suggest',
   'default_mode_request_user_input'];
+
+async function accessFrom(file) {
+  const { accessToken, chatgptAccountId } = JSON.parse(await readFile(file, 'utf8'));
+  if (!accessToken || !chatgptAccountId) throw unavailable();
+  return { accessToken, chatgptAccountId, chatgptPlanType: null };
+}
 
 // One transport, separate ephemeral threads. No request may kill another user's turn.
 export class CodexServer {
@@ -53,7 +59,8 @@ export class CodexServer {
     try {
       dir = await mkdtemp(join(tmpdir(), 'foodtrack-codex-server-'));
       // Load only authentication, never personal rules, MCPs or plugins.
-      await copyFile(join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'auth.json'), join(dir, 'auth.json'));
+      const accessFile = process.env.CODEX_ACCESS_FILE;
+      if (!accessFile) await copyFile(join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'auth.json'), join(dir, 'auth.json'));
       // Web search must be initialized at server startup; extraction threads disable it.
       await writeFile(join(dir, 'config.toml'), `approval_policy = "never"
 sandbox_mode = "read-only"
@@ -115,6 +122,13 @@ ${disabled.map(key => `${key} = false`).join('\n')}
           if (!request) return;
           pending.delete(event.id); clearTimeout(request.timer);
           event.error ? request.reject(Object.assign(new Error('Codex no pudo iniciar la solicitud.'), { code: 'CODEX_RPC_FAILED' })) : request.resolve(event.result);
+        } else if (accessFile && event.id != null && event.method === 'account/chatgptAuthTokens/refresh') {
+          accessFrom(accessFile).then(result => {
+            if (result.chatgptAccountId !== connection.accountId) throw unavailable();
+            send({ id: event.id, result });
+          }).catch(() => {
+            if (!connection.closed) send({ id: event.id, error: { code: -32603, message: 'Acceso no disponible.' } });
+          }).catch(() => disconnect());
         } else if (event.id != null) {
           try { send({ id: event.id, error: { code: -32601, message: 'Operación no permitida.' } }); } catch {}
         } else {
@@ -131,8 +145,22 @@ ${disabled.map(key => `${key} = false`).join('\n')}
         rm(dir, { recursive: true, force: true }).catch(() => {});
       });
       log('spawned', { pid: child.pid });
-      await connection.rpc('initialize', { clientInfo: { name: 'foodtrack', title: 'CalorIA', version: '1.0.0' } });
+      await connection.rpc('initialize', { ...(accessFile ? { capabilities: { experimentalApi: true } } : {}), clientInfo: { name: 'foodtrack', title: 'CalorIA', version: '1.0.0' } });
       send({ method: 'initialized' });
+      if (accessFile) {
+        let current, updating;
+        connection.syncAccess = () => {
+          updating ??= (async () => {
+            const access = await accessFrom(accessFile);
+            if (current === access.accessToken) return;
+            await connection.rpc('account/login/start', { type: 'chatgptAuthTokens', ...access });
+            current = access.accessToken;
+            connection.accountId = access.chatgptAccountId;
+          })().finally(() => { updating = null; });
+          return updating;
+        };
+        await connection.syncAccess();
+      }
       connection.initialized = true;
       this.restartDelay = 1000;
       log('ready', { pid: child.pid });
@@ -171,6 +199,7 @@ ${disabled.map(key => `${key} = false`).join('\n')}
     };
     const setup = async () => {
       connection = await this.ready();
+      await connection.syncAccess?.();
       if (settled) return;
       log('server_ready', { pid: connection.child.pid });
       const { thread } = await connection.rpc('thread/start', {

@@ -1,0 +1,10 @@
+[Unit]
+Description=Comprobar el acceso de CalorIA cada cinco minutos
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=5min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

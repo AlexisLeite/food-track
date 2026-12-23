@@ -273,3 +273,23 @@ Los avisos están habilitados por defecto para cada cuenta en cada dispositivo. 
 ### Primer acceso por invitación
 
 El registro público permite elegir y confirmar la contraseña al crear la cuenta. Para dar de alta a alguien sin una contraseña temporal, ejecutá `node --env-file=.env scripts/invite.mjs usuario --create`. Para renovar una invitación o retirar la contraseña de una cuenta sin correo ni perfil, omití `--create`. Esto cierra las sesiones e invalida los enlaces anteriores de esa cuenta. Entregá el enlace en privado. Vence en 24 horas y se consume al guardar la contraseña. Después se solicita verificar el correo.
+
+### Renovación de Codex en producción
+
+El servidor de producción usa `CODEX_ACCESS_FILE`. El servicio local
+`foodtrack-auth.service` publica en /run únicamente el acceso temporal y el
+identificador de cuenta para el grupo ft-master-app. La renovación queda a cargo
+de Codex CLI con la sesión original y su bloqueo de archivo. El servicio observa
+cambios y comprueba cada cinco minutos si faltan menos de 24 horas para el
+vencimiento. El proceso de la aplicación lee el acceso antes de cada turno y
+responde a las solicitudes de renovación del agente. No se comparte con desarrollo.
+
+Para instalar en este servidor, tras desplegar la versión compatible, ejecutar
+`bash deploy/codex-auth/install.sh --activate` desde un checkout revisado de
+master. El instalador activa las unidades de systemd y usa el relevo de producción
+de Foodtrack. Comprobar `systemctl status foodtrack-auth.timer foodtrack-auth.path`
+y `journalctl -u foodtrack-auth.service`. Si el proveedor revoca la sesión,
+volver a autenticar la cuenta original mediante Codex CLI. Una actualización
+válida del archivo vuelve a publicar el acceso. Nunca registrar el contenido
+de los archivos de autenticación. Pruebas del publicador con
+`python3 -B -m unittest discover -s deploy/codex-auth`.

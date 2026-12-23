@@ -23,6 +23,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
  trace({pid:process.pid, ...msg});
  if(!msg.id) return;
  if(msg.method==='initialize') emit({id:msg.id,result:{}});
+ if(msg.method==='account/login/start') emit({id:msg.id,result:{type:'chatgptAuthTokens'}});
  if(msg.method==='thread/start') {
   const id='thread-'+(++seq); threads.set(id,p);
   emit({id:msg.id,result:{thread:{id}}});
@@ -102,4 +103,31 @@ test('an already aborted request sends no turn and leaves the shared server avai
   const controller = new AbortController(); controller.abort();
   await assert.rejects(server.run({ ...options('never send'), signal: controller.signal }), /cancelada/);
   assert.equal(await server.run(options('okay')), 'okay');
+}));
+
+test('production rotates external access on the same process before concurrent turns', () => fixture(async (server, trace) => {
+  const previous = process.env.CODEX_ACCESS_FILE;
+  const file = join(process.env.CODEX_HOME, 'access.json');
+  const change = accessToken => writeFile(file, JSON.stringify({ accessToken, chatgptAccountId: 'test-account', refresh_token: 'never-copy' }));
+  try {
+    process.env.CODEX_ACCESS_FILE = file;
+    await change('first');
+    const connection = await server.start();
+    await assert.rejects(readFile(join(connection.dir, 'auth.json')), { code: 'ENOENT' });
+    await server.run(options('initial'));
+    await change('next');
+    assert.deepEqual(await Promise.all(['a', 'b'].map(p => server.run(options(p)))), ['a', 'b']);
+    const messages = await trace();
+    const logins = messages.filter(msg => msg.method === 'account/login/start');
+    assert.deepEqual(logins.map(msg => msg.params.accessToken), ['first', 'next']);
+    assert.equal(JSON.stringify(messages).includes('never-copy'), false);
+    assert.equal(server.connection, connection);
+    await change('');
+    await assert.rejects(server.run(options('invalid')), { code: 'CODEX_EXIT_FAILED' });
+    await change('recovered');
+    assert.equal(await server.run(options('ok')), 'ok');
+  } finally {
+    if (previous === undefined) delete process.env.CODEX_ACCESS_FILE;
+    else process.env.CODEX_ACCESS_FILE = previous;
+  }
 }));

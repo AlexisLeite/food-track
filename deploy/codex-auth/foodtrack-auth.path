@@ -1,0 +1,8 @@
+[Unit]
+Description=Sincronizar cambios de sesión de Codex con CalorIA
+
+[Path]
+PathChanged=/root/.codex/auth.json
+
+[Install]
+WantedBy=multi-user.target
